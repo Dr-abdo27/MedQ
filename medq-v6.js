@@ -1,0 +1,240 @@
+(() => {
+  'use strict';
+  const db = window.medqSupabase;
+  if (!db) return;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let subjects = [], lectures = [], semesters = [], examId = null, examQuestions = [], examAnswers = {}, timerId = null, initializedForUser = null;
+  const say = (id, text, bad=false) => { const n=$(id); if(n){n.textContent=text;n.style.color=bad?'#b42318':'';} };
+  const optionLabel = (i, value) => `${'ABCD'[i]}. ${value}`;
+
+  async function loadCatalog() {
+    const semResult=await db.from('semesters').select('id,semester_number,name,is_active').order('semester_number');
+    if(semResult.error) throw semResult.error; semesters=semResult.data||[];
+    const {data,error}=await db.from('subjects').select('id,name,description,semester_id').eq('is_active',true).order('name');
+    if(error) throw error;
+    subjects=data||[];
+    if(subjects.length){
+      const {data:ls,error:le}=await db.from('lectures').select('id,subject_id,title,lecture_order').in('subject_id',subjects.map(x=>x.id)).order('lecture_order');
+      if(le) throw le; lectures=ls||[];
+    } else lectures=[];
+    for(const [subjectId,lectureId] of [['practiceSubject','practiceLecture'],['pastSubject','pastLecture']]){
+      const s=$(subjectId), l=$(lectureId); if(!s||!l) continue;
+      s.innerHTML='<option value="">اختر المادة</option>'+subjects.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+      s.onchange=()=>fillLectureSelect(s.value,l);
+    }
+    renderExamLessonChoices();
+    const container=$('liveSubjects');
+    if(container){
+      container.innerHTML=subjects.length?subjects.map(sub=>{
+        const ls=lectures.filter(x=>String(x.subject_id)===String(sub.id));
+        return `<article class="subject-card"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0,2).toUpperCase())}</div><span class="pill">${ls.length} Lessons</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description||'')}</p><div class="lecture-list open">${ls.map(l=>`<button type="button" data-open-lesson="${l.id}">${esc(l.title)} <span>›</span></button>`).join('')||'<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
+      }).join(''):'<div class="empty-state"><h3>لا توجد مواد متاحة حاليًا</h3><p>سيتم عرض مواد سمسترك هنا بعد أن تضيفها الإدارة.</p></div>';
+      container.querySelectorAll('[data-open-lesson]').forEach(b=>b.addEventListener('click',()=>{ $('practiceSubject').value=lectures.find(x=>String(x.id)===String(b.dataset.openLesson))?.subject_id||''; fillLectureSelect($('practiceSubject').value,$('practiceLecture')); $('practiceLecture').value=b.dataset.openLesson; showPage('practice'); loadQuestions('practice',b.dataset.openLesson,'practiceQuestions'); }));
+    }
+  }
+  function fillLectureSelect(subjectId,node){
+    const rows=lectures.filter(x=>String(x.subject_id)===String(subjectId));
+    node.innerHTML='<option value="">اختر الدرس</option>'+rows.map(x=>`<option value="${x.id}">${esc(x.title)}</option>`).join('');
+  }
+  function renderExamLessonChoices(){
+    const root=$('examLessonChoices'); if(!root)return;
+    root.innerHTML=subjects.length?subjects.map(sub=>{
+      const ls=lectures.filter(x=>String(x.subject_id)===String(sub.id));
+      return `<div class="exam-subject-group"><h3>${esc(sub.name)}</h3>${ls.map(l=>`<label class="exam-lesson-option"><input type="checkbox" value="${l.id}" class="exam-lesson-check"> ${esc(l.title)}</label>`).join('')||'<small>لا توجد دروس.</small>'}</div>`;
+    }).join(''):'<p class="muted">لا توجد مواد أو دروس في سمسترك حتى الآن.</p>';
+  }
+  async function loadSmartReview(){const root=$('practiceQuestions');root.innerHTML='<p class="muted">جارٍ تحميل الأسئلة المستحقة للمراجعة...</p>';const {data,error}=await db.rpc('get_due_review_questions',{p_limit:40});if(error){root.textContent=error.message;return;}if(!data?.length){root.innerHTML='<div class="empty-state"><h3>لا توجد مراجعات مستحقة الآن</h3><p>ستظهر هنا الأسئلة التي حان موعد مراجعتها.</p></div>';return;}root.innerHTML=data.map((q,i)=>questionCard(q,i,'practice')).join('');root.querySelectorAll('[data-practice-answer]').forEach(btn=>btn.addEventListener('click',()=>answerPractice(btn.dataset.question,Number(btn.dataset.option),btn.closest('.live-question-card'))));root.querySelectorAll('[data-favorite]').forEach(btn=>btn.addEventListener('click',async()=>{const {data:{user}}=await db.auth.getUser();const {error}=await db.from('favorites').upsert({student_id:user.id,question_id:btn.dataset.favorite},{onConflict:'student_id,question_id'});btn.textContent=error?'تعذر الحفظ':'♥ تمت الإضافة';}));}
+  async function loadQuestions(source,lectureId,targetId){
+    const root=$(targetId); if(!root)return;
+    root.innerHTML='<p class="muted">جارٍ تحميل الأسئلة...</p>';
+    const {data,error}=await db.from('student_questions').select('id,lecture_id,question_text,options,source_type,difficulty').eq('lecture_id',lectureId).eq('source_type',source).order('created_at');
+    if(error){root.innerHTML=`<p class="error-text">${esc(error.message)}</p>`;return;}
+    if(!data?.length){root.innerHTML='<div class="empty-state"><h3>لا توجد أسئلة منشورة لهذا الدرس حاليًا</h3><p>ستظهر الأسئلة بعد إضافتها واعتمادها من الإدارة.</p></div>';return;}
+    root.innerHTML=data.map((q,i)=>questionCard(q,i,source)).join('');
+    root.querySelectorAll('[data-practice-answer]').forEach(btn=>btn.addEventListener('click',()=>answerPractice(btn.dataset.question,Number(btn.dataset.option),btn.closest('.live-question-card'))));
+    root.querySelectorAll('[data-favorite]').forEach(btn=>btn.addEventListener('click',async()=>{const {data:{user}}=await db.auth.getUser();const {error}=await db.from('favorites').upsert({student_id:user.id,question_id:btn.dataset.favorite},{onConflict:'student_id,question_id'});btn.textContent=error?error.message:'♥ تمت الإضافة للمفضلة';}));
+    root.querySelectorAll('[data-note-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const editor=btn.nextElementSibling;editor.hidden=!editor.hidden;}));
+    root.querySelectorAll('[data-save-note]').forEach(btn=>btn.addEventListener('click',async()=>{const note=btn.previousElementSibling.value.trim();if(!note){btn.textContent='اكتب ملاحظة أولًا';return;}const {data:{user}}=await db.auth.getUser();const {error}=await db.from('student_question_notes').upsert({student_id:user.id,question_id:btn.dataset.saveNote,note},{onConflict:'student_id,question_id'});btn.textContent=error?error.message:'تم حفظ الملاحظة';}));
+    root.querySelectorAll('[data-report]').forEach(btn=>btn.addEventListener('click',async()=>{const details=window.prompt('اكتب تفاصيل المشكلة (اختياري):')||'';const {data:{user}}=await db.auth.getUser();const {error}=await db.from('question_reports').insert({student_id:user.id,question_id:btn.dataset.report,report_text:details||'Other issue'});btn.textContent=error?error.message:'تم إرسال البلاغ';}));
+  }
+  function questionCard(q,i,source){
+    const options=Array.isArray(q.options)?q.options:[];
+    return `<article class="live-question-card" data-question-card="${q.id}"><div class="question-meta">${source==='practice'?'LESSON PRACTICE':'PREVIOUS YEARS'} · ${i+1}</div><h3>${esc(q.question_text)}</h3><div class="live-options">${options.map((o,j)=>`<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j,o))}</button>`).join('')}</div><div class="live-feedback" hidden></div><div class="question-tools"><button type="button" class="reference-toggle" data-favorite="${q.id}">♡ حفظ في المفضلة</button><button type="button" class="reference-toggle" data-note-toggle="${q.id}">ملاحظة شخصية</button><button type="button" class="reference-toggle" data-report="${q.id}">الإبلاغ عن مشكلة</button><div class="note-editor" hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div></div></article>`;
+  }
+  async function answerPractice(questionId,selected,card){
+    const buttons=[...card.querySelectorAll('[data-practice-answer]')]; buttons.forEach(b=>b.disabled=true);
+    const {data,error}=await db.rpc('submit_question_answer',{p_question_id:questionId,p_selected_option:selected});
+    const feedback=card.querySelector('.live-feedback'); feedback.hidden=false;
+    if(error){feedback.textContent=error.message;buttons.forEach(b=>b.disabled=false);return;}
+    const result=Array.isArray(data)?data[0]:data;
+    buttons.forEach((b,i)=>{if(i===result.correct_option)b.classList.add('is-correct');if(i===selected&&!result.is_correct)b.classList.add('is-wrong');});
+    feedback.innerHTML=`<strong>${result.is_correct?'Correct answer':'Incorrect answer'}</strong><p>Correct answer: ${'ABCD'[result.correct_option]}. ${esc(buttons[result.correct_option]?.textContent.slice(3)||'')}</p><p>${esc(result.explanation_excerpt||'No explanation has been added yet.')}</p><button type="button" class="reference-toggle" data-reference="${questionId}">عرض التفسير من الكتاب · View Book Reference</button><div class="book-reference" hidden></div>`;
+    const refBtn=feedback.querySelector('[data-reference]');
+    refBtn.addEventListener('click',async()=>{
+      const box=feedback.querySelector('.book-reference');
+      if(!box.hidden){box.hidden=true;refBtn.textContent='عرض التفسير من الكتاب · View Book Reference';return;}
+      if(!box.dataset.loaded){refBtn.disabled=true;refBtn.textContent='جارٍ تحميل المرجع...';const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:questionId});refBtn.disabled=false;refBtn.textContent='إخفاء المرجع';if(error){box.textContent=error.message;}else{const r=Array.isArray(data)?data[0]:data;box.textContent=r?`${r.book_title||'Book reference'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ لهذا السؤال.'}`:'لا يوجد مرجع محفوظ.';}box.dataset.loaded='1';}
+      box.hidden=false;refBtn.textContent='إخفاء المرجع';
+    });
+    await Promise.all([loadStats(),loadMistakes()]);
+  }
+  function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+name)?.classList.add('active');document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('sidebar')?.classList.remove('open');}
+  async function startExam(){
+    const ids=[...document.querySelectorAll('.exam-lesson-check:checked')].map(x=>x.value);
+    if(!ids.length){say('examBuilderMessage','اختر درسًا واحدًا على الأقل.',true);return;}
+    const src=$('examSource').value, sources=src==='both'?['practice','previous_year']:[src];
+    const count=Number($('examCount').value),time=$('examTime').value?Number($('examTime').value):null;
+    say('examBuilderMessage','جارٍ تجهيز الامتحان...'); $('startCustomExam').disabled=true;
+    const {data,error}=await db.rpc('create_custom_exam',{p_lecture_ids:ids,p_source_types:sources,p_question_count:count,p_distribution:$('examDistribution').value,p_difficulty:$('examDifficulty').value||null,p_time_limit_minutes:time});
+    $('startCustomExam').disabled=false;
+    if(error){say('examBuilderMessage',error.message,true);return;}
+    examId=data; const q=await db.rpc('get_custom_exam_questions',{p_exam_id:examId});
+    if(q.error){say('examBuilderMessage',q.error.message,true);return;}
+    examQuestions=q.data||[];examAnswers={};
+    $('examRunner').hidden=false;$('examResult').innerHTML='';$('examQuestions').innerHTML=examQuestions.map((item,i)=>`<article class="live-question-card" data-exam-q="${item.question_id}"><div class="question-meta">QUESTION ${i+1} / ${examQuestions.length}</div><h3>${esc(item.question_text)}</h3><div class="live-options">${item.options.map((o,j)=>`<button type="button" data-exam-answer="${item.question_id}" data-option="${j}">${esc(optionLabel(j,o))}</button>`).join('')}</div><small class="muted answer-state">لم تتم الإجابة بعد</small><button type="button" class="reference-toggle" data-mark-review="${item.question_id}">⚑ وضع علامة للمراجعة</button></article>`).join('');
+    $('examProgress').textContent=`0 / ${examQuestions.length}`;$('submitCustomExam').hidden=false;
+    $('examQuestions').querySelectorAll('[data-exam-answer]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.examAnswer;examAnswers[id]=Number(b.dataset.option);const card=b.closest('.live-question-card');card.querySelectorAll('[data-exam-answer]').forEach(x=>x.classList.toggle('selected',x===b));card.querySelector('.answer-state').textContent='تم تحديد إجابة';$('examProgress').textContent=`${Object.keys(examAnswers).length} / ${examQuestions.length}`;}));
+    $('examQuestions').querySelectorAll('[data-mark-review]').forEach(b=>b.addEventListener('click',()=>{b.classList.toggle('marked-review');b.textContent=b.classList.contains('marked-review')?'⚑ تم وضع علامة للمراجعة':'⚑ وضع علامة للمراجعة';}));
+    if(time)startTimer(time*60);else $('examRunnerSub').textContent='بدون مؤقت · لن تظهر الإجابات أو التفسيرات قبل التسليم.';
+    $('examRunner').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function startTimer(seconds){clearInterval(timerId);let left=seconds;const sub=$('examRunnerSub');const tick=()=>{const m=Math.floor(left/60),s=left%60;sub.textContent=`الوقت المتبقي: ${m}:${String(s).padStart(2,'0')} · لن تظهر الإجابات قبل التسليم.`;if(left<=0){clearInterval(timerId);submitExam(true);return;}left--;};tick();timerId=setInterval(tick,1000);}
+  async function submitExam(auto=false){
+    $('submitCustomExam').disabled=true;clearInterval(timerId);
+    const answers=Object.entries(examAnswers).map(([question_id,selected_option])=>({question_id,selected_option}));
+    const {data,error}=await db.rpc('submit_custom_exam',{p_exam_id:examId,p_answers:answers});
+    if(error){say('examResult',error.message,true);$('submitCustomExam').disabled=false;return;}
+    const r=Array.isArray(data)?data[0]:data;
+    $('examResult').innerHTML=`<div class="exam-result-summary"><strong>${r.accuracy}%</strong><p>النتيجة: ${r.correct_answers} إجابة صحيحة من ${r.total_questions} · ${r.incorrect_answers} إجابة خاطئة</p>${auto?'<p>انتهى الوقت وتم تسليم الامتحان.</p>':''}</div><h3>مراجعة إجابات الامتحان</h3>`;
+    const review=await db.rpc('get_custom_exam_review',{p_exam_id:examId});
+    if(review.error){$('examResult').innerHTML+=`<p>${esc(review.error.message)}</p>`;return;}
+    $('examResult').innerHTML+=review.data.map((q,i)=>`<article class="live-question-card"><div class="question-meta">QUESTION ${i+1} · ${q.is_correct?'CORRECT':'INCORRECT'}</div><h3>${esc(q.question_text)}</h3><p>إجابتك: ${q.selected_option===null?'لم تتم الإجابة':esc(optionLabel(q.selected_option,q.options[q.selected_option]))}</p><p>الإجابة الصحيحة: <strong>${esc(optionLabel(q.correct_option,q.options[q.correct_option]))}</strong></p><p>${esc(q.explanation_excerpt||'لا يوجد شرح مضاف.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب · View Book Reference</button><div class="book-reference" hidden></div></article>`).join('');
+    $('examResult').querySelectorAll('[data-reference]').forEach(btn=>btn.addEventListener('click',async()=>{const box=btn.nextElementSibling;if(!box.hidden){box.hidden=true;btn.textContent='عرض التفسير من الكتاب · View Book Reference';return;}if(!box.dataset.loaded){btn.disabled=true;const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:btn.dataset.reference});btn.disabled=false;const x=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:x?`${x.book_title||'Book reference'}${x.source_page?` · Page ${x.source_page}`:''}\n\n${x.source_paragraph||x.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}box.hidden=false;btn.textContent='إخفاء المرجع';}));
+    $('submitCustomExam').hidden=true;$('examRunnerSub').textContent='تم تسليم الامتحان. يمكنك مراجعة إجاباتك أدناه.';
+    await Promise.all([loadStats(),loadMistakes()]);
+  }
+
+  async function isAdmin(){const {data}=await db.from('user_roles').select('role');return (data||[]).some(x=>x.role==='admin');}
+  async function loadSemesterName(){const {data}=await db.from('semesters').select('name').eq('id',$('adminSemester').value).maybeSingle();if($('adminSemesterName'))$('adminSemesterName').value=data?.name||'';}
+  function fillAdminSubjectSelects(){
+    const semesterOptions='<option value="">اختر السمستر</option>'+semesters.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+    ['adminSemester','adminStudentSemester','bookSemester'].forEach(id=>{if($(id)){const old=$(id).value;$(id).innerHTML=semesterOptions;if(old&&semesters.some(x=>x.id===old))$(id).value=old;else if(semesters.length)$(id).value=semesters[0].id;}});
+    const opts='<option value="">اختر المادة</option>'+subjects.map(x=>`<option value="${x.id}">${esc(x.name)} · S${x.semester_id||''}</option>`).join('');
+    if($('adminSubjectSelect'))$('adminSubjectSelect').innerHTML=opts;fillBookSubjects();if($('bookSemester'))$('bookSemester').onchange=fillBookSubjects;if($('adminSemesterName'))loadSemesterName();if($('manualQuestionLesson'))$('manualQuestionLesson').innerHTML='<option value="">اختر الدرس</option>'+lectures.map(l=>`<option value="${l.id}">${esc(subjects.find(x=>String(x.id)===String(l.subject_id))?.name||'')} · ${esc(l.title)}</option>`).join('');
+    if($('bookSubject'))$('bookSubject').onchange=()=>fillAdminLessonSelect($('bookSubject').value);
+  }
+  function fillBookSubjects(){const sem=$('bookSemester')?.value||'';const list=subjects.filter(x=>x.semester_id===sem);if($('bookSubject'))$('bookSubject').innerHTML='<option value="">اختر المادة</option>'+list.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');fillAdminLessonSelect($('bookSubject')?.value);}
+  function fillAdminLessonSelect(subjectId){const node=$('bookLesson');if(!node)return;node.innerHTML='<option value="">اختر الدرس</option>'+lectures.filter(x=>String(x.subject_id)===String(subjectId)).map(x=>`<option value="${x.id}">${esc(x.title)}</option>`).join('');}
+  async function initAdmin(){
+    const admin=await isAdmin();const nav=document.querySelector('[data-page="admin"]');if(nav)nav.hidden=!admin;if(!admin)return;
+    fillAdminSubjectSelects();
+    const {data:bookRows}=await db.from('books').select('id,title').order('created_at',{ascending:false});if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(bookRows||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
+    const [profilesResult,rolesResult]=await Promise.all([db.from('profiles').select('id,full_name,semester_id').order('full_name'),db.from('user_roles').select('user_id,role')]);
+    if(!profilesResult.error&&!rolesResult.error){const studentIds=new Set((rolesResult.data||[]).filter(x=>x.role==='student').map(x=>x.user_id));const students=(profilesResult.data||[]).filter(x=>studentIds.has(x.id));if($('adminStudentSelect'))$('adminStudentSelect').innerHTML='<option value="">اختر الطالب</option>'+students.map(x=>`<option value="${x.id}">${esc(x.full_name||'Student')} · ${esc(semesters.find(s=>s.id===x.semester_id)?.name||'بدون سمستر')}</option>`).join('');}
+    $('assignStudentSemester')?.addEventListener('click',async()=>{const id=$('adminStudentSelect').value,semester_id=$('adminStudentSemester').value;if(!id){say('adminStudentMessage','اختر الطالب.',true);return;}const {error}=await db.from('profiles').update({semester_id}).eq('id',id);say('adminStudentMessage',error?error.message:'تم تحديث سمستر الطالب.',!!error);});
+    $('adminSemester')?.addEventListener('change',loadSemesterName);
+    $('saveSemesterName')?.addEventListener('click',async()=>{const id=$('adminSemester').value,name=$('adminSemesterName').value.trim();if(!name){say('adminCatalogMessage','اكتب اسم السمستر.',true);return;}const {error}=await db.from('semesters').update({name}).eq('id',id);say('adminCatalogMessage',error?error.message:'تم تحديث اسم السمستر.',!!error);});
+    $('assignSubjectSemester')?.addEventListener('click',async()=>{const subjectId=$('adminSubjectSelect').value,semester_id=$('adminSemester').value;if(!subjectId){say('adminCatalogMessage','اختر المادة أولًا.',true);return;}const {error}=await db.from('subjects').update({semester_id}).eq('id',subjectId);if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تم إسناد المادة للسمستر.');await loadCatalog();fillAdminSubjectSelects();});
+    $('createSubject')?.addEventListener('click',async()=>{const name=$('adminSubjectName').value.trim(),description=$('adminSubjectDescription').value.trim(),semester_id=$('adminSemester').value;if(!name){say('adminCatalogMessage','اكتب اسم المادة.',true);return;}const {error}=await db.from('subjects').insert({name,description,semester_id});if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تمت إضافة المادة.');$('adminSubjectName').value='';await loadCatalog();fillAdminSubjectSelects();});
+    $('createLesson')?.addEventListener('click',async()=>{const subject_id=$('adminSubjectSelect').value,title=$('adminLessonTitle').value.trim();if(!subject_id||!title){say('adminCatalogMessage','اختر المادة واكتب اسم الدرس.',true);return;}const next=lectures.filter(x=>String(x.subject_id)===String(subject_id)).reduce((m,x)=>Math.max(m,x.lecture_order||0),0)+1;const {error}=await db.from('lectures').insert({subject_id,title,lecture_order:next});if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تمت إضافة الدرس.');$('adminLessonTitle').value='';await loadCatalog();fillAdminSubjectSelects();});
+    $('uploadBookButton')?.addEventListener('click',async()=>{
+      const file=$('bookUpload').files[0],subjectId=$('bookSubject').value,scope=$('bookScope').value,lectureId=$('bookLesson').value;
+      if(!file||!subjectId){say('uploadName','اختر المادة وملف PDF.',true);return;}if(file.type!=='application/pdf'){say('uploadName','يجب اختيار ملف PDF.',true);return;}if(file.size>20*1024*1024){say('uploadName','الحد الأقصى لحجم الملف 20MB.',true);return;}if(scope==='single_lesson'&&!lectureId){say('uploadName','اختر الدرس الذي يخصه الملف.',true);return;}
+      const subject=subjects.find(x=>String(x.id)===String(subjectId));const semester_id=subject?.semester_id;if(!semester_id){say('uploadName','المادة غير مرتبطة بسمستر.',true);return;}
+      $('uploadBookButton').disabled=true;say('uploadName','1/3 جارٍ رفع ملف PDF...');
+      const {data:{user}}=await db.auth.getUser();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${user.id}/${Date.now()}-${safe}`;
+      const uploaded=await db.storage.from('medq-books').upload(path,file,{contentType:'application/pdf',upsert:false});
+      if(uploaded.error){say('uploadName',uploaded.error.message,true);$('uploadBookButton').disabled=false;return;}
+      const book=await db.from('books').insert({title:file.name,original_filename:file.name,storage_path:path,uploaded_by:user.id,semester_id,subject_id:subjectId,upload_scope:scope,source_type:$('bookSource').value,target_questions_per_lesson:Number($('bookTargetCount').value)}).select('id').single();
+      if(book.error){await db.storage.from('medq-books').remove([path]);say('uploadName',book.error.message,true);$('uploadBookButton').disabled=false;return;}
+      const job=await db.from('book_upload_jobs').insert({semester_id,subject_id:subjectId,lecture_id:scope==='single_lesson'?lectureId:null,book_id:book.data.id,file_path:path,uploaded_by:user.id,processing_status:'uploaded',upload_scope:scope,source_type:$('bookSource').value,target_question_count:Number($('bookTargetCount').value)}).select('id').single();
+      if(job.error){say('uploadName',`تم رفع الكتاب لكن تعذر إنشاء طلب المعالجة: ${job.error.message}`,true);$('uploadBookButton').disabled=false;return;}
+      say('uploadName','2/3 تم الرفع. جارٍ استخراج محتوى الصفحات وقراءة النصوص والصور وتوليد الأسئلة...');
+      const processed=await db.functions.invoke('process-book',{body:{job_id:job.data.id}});
+      $('uploadBookButton').disabled=false;
+      if(processed.error){say('uploadName',`فشلت المعالجة: ${processed.data?.error||processed.error.message}. افتح سجل طلب المعالجة في لوحة Supabase لمعرفة التفاصيل.`,true);return;}
+      const result=processed.data||{};
+      say('uploadName',`3/3 اكتملت المعالجة: تم إنشاء ${result.generated_count||0} سؤالًا كمسودات للمراجعة. لن تظهر للطلاب قبل اعتمادك لها.${result.warnings?.length?' توجد ملاحظات على بعض الدروس؛ راجع سجل المعالجة.':''}`);
+      $('bookUpload').value='';
+    });
+    $('saveManualQuestion')?.addEventListener('click',async()=>{const lecture_id=$('manualQuestionLesson').value,question_text=$('manualQuestionText').value.trim(),options=[0,1,2,3].map(i=>$(`manualOption${i}`).value.trim()),correct_option=Number($('manualCorrect').value),explanation_excerpt=$('manualExplanation').value.trim(),source_paragraph=$('manualBookExcerpt').value.trim(),source_page=$('manualSourcePage').value?Number($('manualSourcePage').value):null;if(!lecture_id||!question_text||options.some(x=>!x)){say('manualQuestionMessage','اختر الدرس واكتب السؤال والاختيارات الأربعة.',true);return;}const {data:{user}}=await db.auth.getUser();const inserted=await db.from('questions').insert({lecture_id,question_text,options,explanation_excerpt,source_excerpt:source_paragraph||null,source_page,book_id:$('manualBookSelect').value||null,source_type:$('manualQuestionSource').value,difficulty:$('manualQuestionDifficulty').value,status:'pending',review_status:'pending',created_by:user.id}).select('id').single();if(inserted.error){say('manualQuestionMessage',inserted.error.message,true);return;}const key=await db.from('question_keys').insert({question_id:inserted.data.id,correct_option:'ABCD'[correct_option],explanation:explanation_excerpt||null});if(key.error){await db.from('questions').delete().eq('id',inserted.data.id);say('manualQuestionMessage',key.error.message,true);return;}say('manualQuestionMessage','تم حفظ السؤال في قائمة المراجعة، ولن يظهر للطلاب قبل اعتماده.');['manualQuestionText','manualOption0','manualOption1','manualOption2','manualOption3','manualExplanation','manualBookExcerpt','manualSourcePage'].forEach(id=>$(id).value='');});
+    $('loadCoverage')?.addEventListener('click',loadCoverage);
+    $('loadQuestionReports')?.addEventListener('click',loadQuestionReports);
+    await loadAdminStats();
+    $('loadPendingQuestions')?.addEventListener('click',loadPendingQuestions);
+  }
+  async function loadAdminStats(){
+    const requests=await Promise.all([
+      db.from('user_roles').select('user_id').eq('role','student'),
+      db.from('questions').select('id',{count:'exact',head:true}).eq('review_status','approved'),
+      db.from('questions').select('id',{count:'exact',head:true}).eq('review_status','pending'),
+      db.from('books').select('id',{count:'exact',head:true})
+    ]);
+    const values=[requests[0].data?.length??'—',requests[1].count??'—',requests[2].count??'—',requests[3].count??'—'];
+    ['adminStudentsCount','adminQuestionsCount','adminPendingCount','adminBooksCount'].forEach((id,i)=>{if($(id))$(id).textContent=values[i];});
+  }
+  async function loadCoverage(){const root=$('coverageRows');root.innerHTML='<p>جارٍ التحميل...</p>';const {data,error}=await db.from('admin_question_coverage').select('*').order('subject_name').order('lecture_title');if(error){root.textContent=error.message;return;}root.innerHTML=(data||[]).map(x=>`<div class="performance-row"><b>${esc(x.subject_name)} · ${esc(x.lecture_title)}</b><span>منشور: ${x.published_questions} · معلق: ${x.pending_questions}</span></div>`).join('')||'<p class="muted">لا توجد دروس حتى الآن.</p>';}
+  async function loadQuestionReports(){const root=$('questionReports');root.innerHTML='<p>جارٍ التحميل...</p>';const {data,error}=await db.from('question_reports').select('id,question_id,report_text,status,created_at').order('created_at',{ascending:false}).limit(100);if(error){root.textContent=error.message;return;}root.innerHTML=(data||[]).map(r=>`<article class="live-question-card"><p><b>بلاغ طالب</b> · ${esc(r.status)}</p><p>${esc(r.report_text||'بدون تفاصيل إضافية')}</p><button class="outline-btn" data-report-status="resolved" data-report-id="${r.id}">تمت المراجعة</button> <button class="outline-btn" data-report-status="rejected" data-report-id="${r.id}">رفض البلاغ</button></article>`).join('')||'<p class="muted">لا توجد بلاغات.</p>';root.querySelectorAll('[data-report-id]').forEach(b=>b.addEventListener('click',async()=>{const {error}=await db.from('question_reports').update({status:b.dataset.reportStatus,reviewed_at:new Date().toISOString()}).eq('id',b.dataset.reportId);if(error){alert(error.message);return;}b.closest('article').remove();}));}
+  async function loadPendingQuestions(){
+    const root=$('pendingQuestions');if(!root)return;root.innerHTML='<p>جارٍ التحميل...</p>';
+    const {data,error}=await db.from('admin_question_review').select('id,question_text,options,correct_option,explanation_excerpt,review_status,lecture_id,source_page,source_excerpt,source_book,source_type,difficulty,source_reference').eq('review_status','pending').limit(100);
+    if(error){root.textContent=error.message;return;}if(!data?.length){root.innerHTML='<p class="muted">لا توجد أسئلة معلقة للمراجعة.</p>';return;}
+    root.innerHTML=data.map(q=>`<article class="live-question-card"><h3>${esc(q.question_text)}</h3><p>${(q.options||[]).map((o,i)=>`${'ABCD'[i]}. ${esc(o)}`).join('<br>')}</p><p>Correct option: ${'ABCD'[q.correct_option]||'—'} · ${esc(q.difficulty||'')}</p><p>${esc(q.explanation_excerpt||'')}</p>${q.source_excerpt?`<div class="book-reference"><b>دليل المصدر:</b> ${esc(q.source_book||'PDF')}${q.source_page?` · Page ${q.source_page}`:''}<p>${esc(q.source_excerpt)}</p></div>`:'<p class="warn-text">لا يوجد اقتباس مصدر محفوظ؛ لا تعتمد السؤال قبل التحقق منه.</p>'}<small class="muted">${esc(q.source_type||'')} · ${esc(q.source_reference||'')}</small><div><button class="outline-btn" data-review="${q.id}" data-status="approved">اعتماد</button> <button class="outline-btn" data-review="${q.id}" data-status="rejected">رفض</button></div></article>`).join('');
+    root.querySelectorAll('[data-review]').forEach(b=>b.addEventListener('click',async()=>{const {data:{user}}=await db.auth.getUser();const {error}=await db.from('questions').update({status:b.dataset.status,review_status:b.dataset.status,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq('id',b.dataset.review);if(error){alert(error.message);return;}b.closest('article').remove();}));
+  }
+  async function initProfile(){
+    const {data:{user}}=await db.auth.getUser();if(!user)return;const {data:p}=await db.from('profiles').select('full_name,preferred_language,semester_id,avatar_path').eq('id',user.id).maybeSingle();let avatarPath=p?.avatar_path||null;if(p?.preferred_language&&window.setLanguage)window.setLanguage(p.preferred_language);
+    if($('profileFullName'))$('profileFullName').value=p?.full_name||user.user_metadata?.full_name||'';
+    if($('profileEmailInput'))$('profileEmailInput').value=user.email||'';
+    const semesterLabel=semesters.find(x=>x.id===p?.semester_id)?.name||'غير محدد';if($('profileSemester'))$('profileSemester').value=semesterLabel;if($('studentSemesterLabel'))$('studentSemesterLabel').textContent=semesterLabel;
+    const avatar=$('profileAvatarLarge');if(avatar){avatar.textContent=(p?.full_name||'S').slice(0,1).toUpperCase();if(p?.avatar_path){const {data}=await db.storage.from('medq-avatars').createSignedUrl(p.avatar_path,3600);if(data?.signedUrl){avatar.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;const top=document.querySelector('.top-actions .avatar.small');if(top)top.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;const mini=$('profileAvatar');if(mini)mini.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;}}}
+    $('saveProfile')?.addEventListener('click',async()=>{const full_name=$('profileFullName').value.trim();if(!full_name){say('profileMessage','اكتب الاسم.',true);return;}const {error}=await db.from('profiles').update({full_name}).eq('id',user.id);if(error){say('profileMessage',error.message,true);return;}document.getElementById('profileName').textContent=full_name;if(!avatarPath){document.getElementById('profileAvatar').textContent=full_name[0].toUpperCase();const topAvatar=document.querySelector('.top-actions .avatar.small');if(topAvatar)topAvatar.textContent=full_name[0].toUpperCase();if(avatar)avatar.textContent=full_name[0].toUpperCase();}say('profileMessage','تم حفظ الاسم.');});
+    $('changePassword')?.addEventListener('click',async()=>{const a=$('profileNewPassword').value,b=$('profileConfirmPassword').value;if(a.length<8||a!==b){say('profileMessage',a.length<8?'كلمة المرور يجب أن تكون 8 أحرف على الأقل.':'كلمتا المرور غير متطابقتين.',true);return;}const {error}=await db.auth.updateUser({password:a});say('profileMessage',error?error.message:'تم تحديث كلمة المرور.',!!error);if(!error){$('profileNewPassword').value='';$('profileConfirmPassword').value='';}});
+    $('avatarUpload')?.addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024){say('profileMessage','اختر صورة PNG أو JPG أو WEBP بحجم أقل من 5MB.',true);return;}const path=`${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await db.storage.from('medq-avatars').upload(path,file,{upsert:false});if(up.error){say('profileMessage',up.error.message,true);return;}const old=avatarPath;if(old)await db.storage.from('medq-avatars').remove([old]);const {error}=await db.from('profiles').update({avatar_path:path}).eq('id',user.id);if(error){say('profileMessage',error.message,true);return;}avatarPath=path;const {data}=await db.storage.from('medq-avatars').createSignedUrl(path,3600);if(data?.signedUrl){avatar.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;const top=document.querySelector('.top-actions .avatar.small');if(top)top.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;const mini=$('profileAvatar');if(mini)mini.innerHTML=`<img src="${data.signedUrl}" alt="Profile avatar">`;}say('profileMessage','تم تحديث الصورة.');});
+    $('removeAvatar')?.addEventListener('click',async()=>{if(!avatarPath){say('profileMessage','لا توجد صورة لحذفها.');return;}const {error}=await db.storage.from('medq-avatars').remove([avatarPath]);if(error){say('profileMessage',error.message,true);return;}await db.from('profiles').update({avatar_path:null}).eq('id',user.id);avatarPath=null;const initial=($('profileFullName')?.value||p?.full_name||'S')[0].toUpperCase();avatar.textContent=initial;const top=document.querySelector('.top-actions .avatar.small');if(top)top.textContent=initial;const mini=$('profileAvatar');if(mini)mini.textContent=initial;say('profileMessage','تم حذف الصورة.');});
+  }
+
+
+  async function loadStats(){
+    const {data,error}=await db.rpc('get_my_learning_stats');if(error){console.warn('Stats:',error.message);return;}const d=data||{};
+    [['dashboardAttempts',d.total_attempts||0],['dashboardAccuracy',`${d.accuracy||0}%`],['dashboardMistakes',d.incorrect_answers||0],['dashboardSubjects',subjects.length],['progressAttempts',d.total_attempts||0],['progressCorrect',d.correct_answers||0],['progressWrong',d.incorrect_answers||0],['progressAccuracy',`${d.accuracy||0}%`]].forEach(([id,val])=>{if($(id))$(id).textContent=val;});
+    if($('progressStreak'))$('progressStreak').textContent='—';
+    if($('reviewCount'))$('reviewCount').textContent=String(d.incorrect_answers||0);
+    if($('mistakeCount'))$('mistakeCount').textContent=`${d.incorrect_answers||0} questions`;
+    const rows=d.subjects||[];
+    const renderRows=(rootId)=>{const root=$(rootId);if(!root)return;root.innerHTML=rows.length?rows.map(row=>`<div class="performance-row"><b>${esc(row.subject)}</b><div class="track"><i style="width:${Math.max(0,Math.min(100,Number(row.accuracy)||0))}%"></i></div><strong>${esc(row.accuracy)}%</strong></div>`).join(''):'<p class="muted">لا توجد محاولات مسجلة حتى الآن.</p>';};
+    renderRows('progressSubjectRows');renderRows('dashboardSubjectProgress');
+  }
+  async function loadMistakes(){
+    const {data,error}=await db.rpc('get_my_wrong_questions',{p_subject_id:null});const picker=$('mistakeSubjectPicker'),root=$('mistakeQuestions');if(!picker||!root)return;
+    if(error){root.textContent=error.message;return;}const rows=data||[];const grouped=new Map();rows.forEach(r=>{if(!grouped.has(r.subject_name))grouped.set(r.subject_name,[]);grouped.get(r.subject_name).push(r);});
+    picker.innerHTML=[...grouped.entries()].map(([name,list])=>`<button class="subject-choice" type="button" data-live-subject="${esc(name)}"><b>${esc(name)}</b><span class="mistake-count">${list.length} <small>wrong questions</small></span></button>`).join('');
+    root.innerHTML=rows.length?'<p class="muted">اختر مادة لعرض أخطائك.</p>':'<div class="empty-state"><h3>لا توجد إجابات خاطئة حتى الآن</h3><p>بعد حل الأسئلة ستظهر أخطاؤك هنا.</p></div>';
+    picker.querySelectorAll('[data-live-subject]').forEach(btn=>btn.addEventListener('click',()=>{
+      picker.querySelectorAll('.subject-choice').forEach(x=>x.classList.toggle('selected',x===btn));const list=grouped.get(btn.dataset.liveSubject)||[];
+      root.innerHTML=list.map(q=>`<article class="mistake-item"><div class="mistake-head"><span>${esc(q.subject_name)} · ${esc(q.lecture_title)}</span><span class="wrong-tag">Incorrect</span></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer,q.options[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option,q.options[q.correct_option]))}</b></p></div><p>${esc(q.explanation_excerpt||'لا يوجد شرح متاح.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div></article>`).join('');
+      root.querySelectorAll('[data-reference]').forEach(b=>b.addEventListener('click',async()=>{const box=b.nextElementSibling;if(!box.hidden){box.hidden=true;b.textContent='عرض التفسير من الكتاب';return;}if(!box.dataset.loaded){const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:b.dataset.reference});const r=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:r?`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}box.hidden=false;b.textContent='إخفاء المرجع';}));
+    }));
+  }
+  async function loadFavorites(){
+    const root=$('page-favorites')?.querySelector('.panel');if(!root)return;const {data:favs,error}=await db.from('favorites').select('question_id').order('created_at',{ascending:false});if(error)return;
+    const ids=(favs||[]).map(x=>x.question_id);const old=root.querySelector('.empty-state');const sample=root.querySelector('.favorite-sample');if(old)old.remove();if(sample)sample.remove();
+    if(!ids.length){root.innerHTML='<div class="empty-state"><h3>لم تحفظ أسئلة بعد</h3><p>يمكنك حفظ أي سؤال للمراجعة لاحقًا.</p></div>';return;}
+    const {data:questions}=await db.from('student_questions').select('id,question_text,options').in('id',ids);root.innerHTML=(questions||[]).map(q=>`<article class="favorite-sample"><div><h3 class="medical-question">${esc(q.question_text)}</h3></div><button class="heart-btn" data-remove-favorite="${q.id}" aria-label="Remove favorite">♥</button></article>`).join('');
+    root.querySelectorAll('[data-remove-favorite]').forEach(b=>b.addEventListener('click',async()=>{const {error}=await db.from('favorites').delete().eq('question_id',b.dataset.removeFavorite);if(!error)b.closest('.favorite-sample').remove();}));
+  }
+
+  async function boot(){
+    const {data:{session}}=await db.auth.getSession();if(!session)return;if(initializedForUser===session.user.id)return;initializedForUser=session.user.id;
+    try{await loadCatalog();fillAdminSubjectSelects();await initAdmin();await initProfile();await loadStats();await loadMistakes();await loadFavorites();}catch(e){console.error('MedQ initialization:',e);const root=$('liveSubjects');if(root)root.innerHTML=`<div class="empty-state"><h3>تعذر تحميل بيانات المنصة</h3><p>${esc(e.message||'تحقق من إعداد Supabase وملف الترقية.')}</p></div>`;}
+  }
+  $('language')?.addEventListener('change',async e=>{const {data:{user}}=await db.auth.getUser();if(user)await db.from('profiles').update({preferred_language:e.target.value}).eq('id',user.id);});
+  $('loadSmartReview')?.addEventListener('click',loadSmartReview);
+  $('loadPractice')?.addEventListener('click',()=>{if(!$('practiceLecture').value){say('practiceQuestions','اختر الدرس أولًا.',true);return;}loadQuestions('practice',$('practiceLecture').value,'practiceQuestions');});
+  $('loadPast')?.addEventListener('click',()=>{if(!$('pastLecture').value){say('pastQuestions','اختر الدرس أولًا.',true);return;}loadQuestions('previous_year',$('pastLecture').value,'pastQuestions');});
+  $('startCustomExam')?.addEventListener('click',startExam);
+  $('submitCustomExam')?.addEventListener('click',()=>submitExam(false));
+  db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT')initializedForUser=null;if(session&&(event==='SIGNED_IN'||event==='INITIAL_SESSION'))boot();});
+  boot();
+})();

@@ -1,0 +1,4 @@
+-- DEPRECATED: DO NOT RUN THIS FILE ON THE CURRENT MEDQ DATABASE.
+-- It assumes UUID subject/lecture/question IDs and a smallint semester key,
+-- while the audited database uses bigint catalog/question IDs and UUID semester IDs.
+-- Use medq-compatibility-v7.sql instead. The original v6 migration was incompatible.

@@ -1,0 +1,4 @@
+MedQ Final Compatible Release
+Database target: audited Supabase schema (UUID semester IDs, BIGINT subject/lecture/question IDs, separate question_keys).
+Build date: 2026-11-27
+Includes one post-v7 safety patch: medq-final-fix.sql

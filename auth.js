@@ -24,6 +24,7 @@
     #medq-auth-card input:focus{border-color:#25c4b2}
     #medq-auth-submit{width:100%;margin-top:22px;padding:13px;border:0;border-radius:10px;background:#18a999;color:#04201e;font-weight:700;font-size:16px;cursor:pointer}
     #medq-auth-toggle{width:100%;margin-top:14px;padding:10px;border:0;background:transparent;color:#66ded0;cursor:pointer}
+    #medq-forgot{display:block;margin:10px 0 0 auto;border:0;background:transparent;color:#8edbd4;cursor:pointer;font-size:13px}
     #medq-auth-message{min-height:24px;margin:12px 0 0;color:#f5c66a;font-size:14px}
     #medq-logout{border:1px solid #557087;border-radius:9px;background:transparent;color:inherit;padding:8px 12px;cursor:pointer;margin-inline-start:8px}
     @media(max-width:600px){#medq-auth-card{padding:23px}}
@@ -43,11 +44,19 @@
           <label for="medq-full-name">الاسم الكامل</label>
           <input id="medq-full-name" type="text" autocomplete="name" />
         </div>
+        <div id="medq-semester-wrap" hidden>
+          <label for="medq-semester">السمستر الدراسي</label>
+          <select id="medq-semester" style="box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #36516d;background:#091a2d;color:white">
+            <option value="">اختر السمستر</option>
+            ${Array.from({length:10},(_,i)=>`<option value="${i+1}">Semester ${i+1}</option>`).join("")}
+          </select>
+        </div>
         <label for="medq-email">البريد الإلكتروني</label>
         <input id="medq-email" type="email" autocomplete="email" required />
         <label for="medq-password">كلمة المرور</label>
-        <input id="medq-password" type="password" autocomplete="current-password" minlength="6" required />
+        <input id="medq-password" type="password" autocomplete="current-password" minlength="8" required />
         <button id="medq-auth-submit" type="submit">تسجيل الدخول</button>
+        <button id="medq-forgot" type="button">نسيت كلمة المرور؟</button>
       </form>
       <button id="medq-auth-toggle" type="button">إنشاء حساب طالب جديد</button>
       <div id="medq-auth-message" role="status" aria-live="polite"></div>
@@ -57,10 +66,13 @@
   const form = screen.querySelector("#medq-auth-form");
   const nameWrap = screen.querySelector("#medq-name-wrap");
   const nameInput = screen.querySelector("#medq-full-name");
+  const semesterWrap = screen.querySelector("#medq-semester-wrap");
+  const semesterInput = screen.querySelector("#medq-semester");
   const emailInput = screen.querySelector("#medq-email");
   const passwordInput = screen.querySelector("#medq-password");
   const submitButton = screen.querySelector("#medq-auth-submit");
   const toggleButton = screen.querySelector("#medq-auth-toggle");
+  const forgotButton = screen.querySelector("#medq-forgot");
   const message = screen.querySelector("#medq-auth-message");
   const subtitle = screen.querySelector("#medq-auth-subtitle");
   let mode = "login";
@@ -75,7 +87,10 @@
     mode = nextMode;
     const signup = mode === "signup";
     nameWrap.hidden = !signup;
+    semesterWrap.hidden = !signup;
     nameInput.required = signup;
+    semesterInput.required = signup;
+    forgotButton.hidden = signup;
     passwordInput.autocomplete = signup ? "new-password" : "current-password";
     submitButton.textContent = signup ? "إنشاء الحساب" : "تسجيل الدخول";
     toggleButton.textContent = signup ? "لديك حساب بالفعل؟ تسجيل الدخول" : "إنشاء حساب طالب جديد";
@@ -86,27 +101,42 @@
   }
 
   toggleButton.addEventListener("click", () => setMode(mode === "login" ? "signup" : "login"));
+  forgotButton.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) { setMessage("اكتب بريدك الإلكتروني أولًا.", true); return; }
+    forgotButton.disabled = true;
+    const redirectTo = new URL("reset-password.html", window.location.href).href;
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+    setMessage(error ? error.message : "إذا كان البريد مسجلًا، ستصلك رسالة لاستعادة كلمة المرور.");
+    forgotButton.disabled = false;
+  });
 
   async function loadProfileAndRole(user) {
     const [{ data: profile }, { data: roleRow, error: roleError }] = await Promise.all([
-      client.from("profiles").select("full_name,email").eq("id", user.id).maybeSingle(),
-      client.from("user_roles").select("role").eq("user_id", user.id).maybeSingle()
+      client.from("profiles").select("full_name,preferred_language,semester_id,avatar_path").eq("id", user.id).maybeSingle(),
+      client.from("user_roles").select("role").eq("user_id", user.id)
     ]);
 
     if (roleError) {
       throw new Error("تعذر التحقق من صلاحيات الحساب. تأكد من تنفيذ سياسات قاعدة البيانات.");
     }
 
-    const role = roleRow?.role || "student";
+    const role = (roleRow || []).some(row => row.role === "admin") ? "admin" : "student";
     window.medqUserRole = role;
 
     const displayName = profile?.full_name || user.user_metadata?.full_name || "Student";
     const nameNode = document.getElementById("profileName");
     const emailNode = document.getElementById("profileEmail");
     const avatarNode = document.getElementById("profileAvatar");
+    const topAvatarNode = document.querySelector(".top-actions .avatar.small");
     if (nameNode) nameNode.textContent = displayName;
     if (emailNode) emailNode.textContent = user.email || "";
     if (avatarNode) avatarNode.textContent = (displayName.trim()[0] || "S").toUpperCase();
+    if (topAvatarNode) topAvatarNode.textContent = (displayName.trim()[0] || "S").toUpperCase();
+    if (profile?.avatar_path && avatarNode) {
+      const { data: avatarData } = await client.storage.from("medq-avatars").createSignedUrl(profile.avatar_path, 3600);
+      if (avatarData?.signedUrl) { avatarNode.innerHTML = `<img src="${avatarData.signedUrl}" alt="Profile avatar">`; if(topAvatarNode)topAvatarNode.innerHTML=`<img src="${avatarData.signedUrl}" alt="Profile avatar">`; }
+    }
 
     const adminLink = document.querySelector('.nav-link[data-page="admin"]');
     if (adminLink) adminLink.hidden = role !== "admin";
@@ -157,11 +187,13 @@
       const password = passwordInput.value;
       if (mode === "signup") {
         const fullName = nameInput.value.trim();
+        const semesterId = Number(semesterInput.value);
         if (!fullName) throw new Error("اكتب الاسم الكامل.");
+        if (!Number.isInteger(semesterId) || semesterId < 1 || semesterId > 10) throw new Error("اختر السمستر الدراسي.");
         const { data, error } = await client.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName } }
+          options: { data: { full_name: fullName, semester_number: semesterId } }
         });
         if (error) throw error;
 
@@ -170,7 +202,7 @@
           await client.from("profiles").update({ full_name: fullName }).eq("id", data.user.id);
           await loadProfileAndRole(data.user);
         } else {
-          setMessage("تم إنشاء طلب الحساب. راجع بريدك الإلكتروني لتأكيد الحساب، ثم سجّل الدخول.");
+          setMessage("تم إنشاء الحساب. إذا كان تأكيد البريد مفعّلًا في Supabase، أكّد بريدك أولًا ثم سجّل الدخول.");
           setMode("login");
         }
       } else {
