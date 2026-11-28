@@ -1,4 +1,2 @@
-MedQ updated release
-Version: 2026-11-28 feature update
-Base: MedQ_Gemini_Free_Release.zip
-Includes semester context switcher, admin content actions, PDF question extraction mode, duplicate checks, and additive SQL migration.
+MedQ QuestionFiles build
+2026-11-28
