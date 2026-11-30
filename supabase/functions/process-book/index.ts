@@ -1,1 +1,329 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import * as pdfjsLib from 'npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs';
+import { Buffer } from 'node:buffer';
+import mammoth from 'npm:mammoth@1.9.0';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+});
+
+type ParsedTextPage = { page: number | null; text: string };
+type ParsedAnswer = { correct: string; explanation: string; reference: string };
+
+function normalizeLines(text: string): string[] {
+  return text
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\t ]+/g, ' ')
+    .replace(/\u2010|\u2011|\u2012|\u2013|\u2014/g, '-')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+}
+
+async function readPdfPages(bytes: Uint8Array): Promise<ParsedTextPage[]> {
+  const task = (pdfjsLib as any).getDocument({
+    data: bytes,
+    useSystemFonts: true,
+    disableFontFace: true,
+    isEvalSupported: false,
+    verbosity: 0,
+  });
+  const pdf = await task.promise;
+  const pages: ParsedTextPage[] = [];
+  for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+    const page = await pdf.getPage(pageNo);
+    const content = await page.getTextContent();
+    const rows: Array<{ y: number; x: number; text: string }> = [];
+    for (const item of content.items as any[]) {
+      if (typeof item.str !== 'string' || !item.str.trim()) continue;
+      rows.push({ y: Math.round(item.transform?.[5] || 0), x: Math.round(item.transform?.[4] || 0), text: item.str.trim() });
+    }
+    rows.sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines: string[] = [];
+    let lastY: number | null = null;
+    for (const item of rows) {
+      if (lastY === null || Math.abs(lastY - item.y) > 3) lines.push(item.text);
+      else lines[lines.length - 1] += ` ${item.text}`;
+      lastY = item.y;
+    }
+    pages.push({ page: pageNo, text: lines.join('\n') });
+  }
+  return pages;
+}
+
+async function readDocxText(bytes: Uint8Array): Promise<ParsedTextPage[]> {
+  const mammothApi = (mammoth as any).default ?? mammoth;
+  const result = await mammothApi.extractRawText({ buffer: Buffer.from(bytes) });
+  const text = String(result?.value || '').trim();
+  if (!text) throw new Error('ملف Word لا يحتوي على نص قابل للاستخراج. تأكد أنه DOCX نصي وليس صورًا داخل ملف Word.');
+  return [{ page: null, text }];
+}
+
+function questionStart(line: string): { number: number; text: string } | null {
+  const patterns = [
+    /^(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s*[:.)\-]\s*(.*)$/i,
+    /^(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s+(.+)$/i,
+    /^\(\s*(\d{1,4})\s*\)\s*[.:\-]?\s*(.*)$/,
+    /^(\d{1,4})\s*[.)\-:]\s*(.*)$/,
+  ];
+  for (const pattern of patterns) {
+    const match = line.match(pattern);
+    if (match && (match[2] || '').trim()) return { number: Number(match[1]), text: match[2].trim() };
+  }
+  return null;
+}
+
+function optionStart(line: string): { key: string; text: string } | null {
+  const match = line.match(/^\s*(?:\(([A-E])\)|\[([A-E])\]|([A-E])\s*[).:\-])\s*(.*)$/i);
+  if (!match) return null;
+  return { key: String(match[1] || match[2] || match[3]).toUpperCase(), text: (match[4] || '').trim() };
+}
+
+function answerHeading(line: string): boolean {
+  return /^(?:answer\s*key|answers?(?:\s+(?:and|&)\s+explanations?)?|correct\s+answers?|solutions?)\s*[:\-]?\s*$/i.test(line.trim());
+}
+
+function answerEntries(line: string): Array<{ number: number; correct: string; explanation: string }> {
+  const patterns = [
+    /^\s*(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s*[:.)\-]?\s*[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
+    /^\s*(\d{1,4})\s*[.)\-:]\s*[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
+    /^\s*(\d{1,4})\s+([A-D])(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
+  ];
+  for (const pattern of patterns) {
+    const match = line.match(pattern);
+    if (match) return [{ number: Number(match[1]), correct: match[2].toUpperCase(), explanation: (match[3] || '').trim() }];
+  }
+  return [];
+}
+
+function parseReadyMcqs(pages: ParsedTextPage[]) {
+  const questionLines: Array<{ line: string; page: number | null }> = [];
+  const answerLines: Array<{ line: string; page: number | null }> = [];
+  for (const page of pages) {
+    let inAnswers = false;
+    for (const line of normalizeLines(page.text)) {
+      if (answerHeading(line)) { inAnswers = true; continue; }
+      const explicitPrefixedAnswer = /^(?:question|q)\s*(?:no\.?\s*)?#?\s*\d{1,4}\s*[:.)\-]\s*[\[(]?[A-D](?:[)\]]\s*.*|\s*$)/i.test(line);
+      const bareKeyOnly = /^\d{1,4}\s*[.)\-:]\s*[\[(]?[A-D][)\]]?\s*$/i.test(line);
+      if (inAnswers || explicitPrefixedAnswer || bareKeyOnly) {
+        inAnswers = true;
+        answerLines.push({ line, page: page.page });
+      } else {
+        questionLines.push({ line, page: page.page });
+      }
+    }
+  }
+
+  const starts: Array<{ number: number; text: string; index: number }> = [];
+  questionLines.forEach((item, index) => {
+    const start = questionStart(item.line);
+    if (start) starts.push({ ...start, index });
+  });
+
+  const answerMap = new Map<string, ParsedAnswer>();
+  const globalAnswerMap = new Map<number, ParsedAnswer>();
+  let currentAnswer: { number: number; page: number | null } | null = null;
+  for (const item of answerLines) {
+    const line = item.line.trim();
+    const entries = answerEntries(line);
+    if (entries.length) {
+      const entry = entries[0];
+      const refMatch = entry.explanation.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
+      const parsed: ParsedAnswer = {
+        correct: entry.correct,
+        explanation: entry.explanation.replace(/\s*\[?reference\s*:.*/i, '').trim(),
+        reference: refMatch?.[1]?.trim() || '',
+      };
+      globalAnswerMap.set(entry.number, parsed);
+      answerMap.set(`${item.page ?? 'global'}:${entry.number}`, parsed);
+      currentAnswer = { number: entry.number, page: item.page };
+      continue;
+    }
+    if (currentAnswer) {
+      const key = `${currentAnswer.page ?? 'global'}:${currentAnswer.number}`;
+      const entry = answerMap.get(key) || globalAnswerMap.get(currentAnswer.number);
+      if (!entry) continue;
+      const refMatch = line.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
+      if (refMatch) entry.reference = refMatch[1].trim();
+      else entry.explanation = `${entry.explanation}${entry.explanation ? ' ' : ''}${line}`.trim();
+    }
+  }
+
+  const parsedQuestions: any[] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const start = starts[i];
+    const end = starts[i + 1]?.index ?? questionLines.length;
+    const block = questionLines.slice(start.index, end);
+    const options: Record<string, string> = {};
+    const questionParts: string[] = [start.text];
+    let optionMode = false;
+    let localAnswer: ParsedAnswer | null = null;
+
+    for (const item of block.slice(1)) {
+      const line = item.line;
+      const localAnswerMatch = line.match(/^\s*(?:(?:correct\s+)?(?:answer|ans\.?|key|option)|correct)\s*[:\-]?\s*(?:is\s+)?[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i);
+      if (localAnswerMatch) {
+        localAnswer = { correct: localAnswerMatch[1].toUpperCase(), explanation: (localAnswerMatch[2] || '').trim(), reference: '' };
+        continue;
+      }
+      if (/^\s*explanation\s*[:\-]/i.test(line)) {
+        if (localAnswer) localAnswer.explanation = `${localAnswer.explanation}${localAnswer.explanation ? ' ' : ''}${line.replace(/^\s*explanation\s*[:\-]\s*/i, '')}`.trim();
+        continue;
+      }
+      const option = optionStart(line);
+      if (option) {
+        optionMode = true;
+        options[option.key] = option.text;
+      } else if (optionMode) {
+        const last = ['A', 'B', 'C', 'D'].filter(key => options[key] !== undefined).at(-1);
+        if (last) options[last] = `${options[last]} ${line}`.trim();
+      } else {
+        questionParts.push(line);
+      }
+    }
+
+    const question = questionParts.join(' ').replace(/\s+/g, ' ').trim();
+    const optionKeys = ['A', 'B', 'C', 'D'];
+    const completeOptions = optionKeys.every(key => typeof options[key] === 'string' && options[key].trim().length > 0) && !options.E;
+    const page = block[0]?.page ?? null;
+    const answer = localAnswer || answerMap.get(`${page ?? 'global'}:${start.number}`) || globalAnswerMap.get(start.number) || null;
+    const context = questionLines.slice(Math.max(0, start.index - 15), start.index).map(item => item.line).join(' ');
+    parsedQuestions.push({
+      number: start.number,
+      question,
+      options: completeOptions ? optionKeys.map(key => options[key].trim()) : optionKeys.map(key => String(options[key] || '').trim()),
+      completeOptions,
+      page,
+      excerpt: block.map(item => item.line).join(' ').slice(0, 1600),
+      sectionContext: context,
+      answer,
+    });
+  }
+
+  return { questions: parsedQuestions, warnings: [] as string[] };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader) return json({ error: 'Authentication required.' }, 401);
+  const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
+  const { data: authData, error: authError } = await userClient.auth.getUser();
+  if (authError || !authData.user) return json({ error: 'Invalid login session.' }, 401);
+
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: roleRow } = await admin.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle();
+  if (roleRow?.role !== 'admin') return json({ error: 'Admin permission required.' }, 403);
+
+  let jobId: string;
+  try { jobId = (await req.json()).job_id; } catch { return json({ error: 'job_id is required.' }, 400); }
+  if (!jobId) return json({ error: 'job_id is required.' }, 400);
+
+  try {
+    const { data: job, error: jobError } = await admin.from('book_upload_jobs').select('*').eq('id', jobId).single();
+    if (jobError || !job) return json({ error: 'Upload job not found.' }, 404);
+    if (job.processing_status === 'completed') return json({ success: true, already_completed: true, generated_count: 0 });
+    if (job.processing_status === 'processing') return json({ error: 'This book is already being processed.' }, 409);
+    if (job.uploaded_by !== authData.user.id) return json({ error: 'You can process only a book uploaded by your admin account.' }, 403);
+
+    await admin.from('book_upload_jobs').update({ processing_status: 'processing', processing_notes: 'جارٍ قراءة ملف PDF أو Word النصي واستخراج الأسئلة والإجابات الموجودة بداخله.', updated_at: new Date().toISOString() }).eq('id', jobId);
+
+    const { data: book, error: bookError } = await admin.from('books').select('id,title,original_filename,storage_path').eq('id', job.book_id).single();
+    if (bookError || !book) throw new Error('Book record not found.');
+
+    let lectureQuery = admin.from('lectures').select('id,title,subject_id,lecture_order').eq('subject_id', job.subject_id).order('lecture_order');
+    if (job.upload_scope === 'single_lesson') lectureQuery = lectureQuery.eq('id', job.lecture_id);
+    const { data: lectures, error: lectureError } = await lectureQuery;
+    if (lectureError) throw lectureError;
+    if (!lectures?.length) throw new Error('لا توجد دروس في المادة المختارة. أضف الدروس أولًا ثم ارفع الكتاب.');
+
+    const { data: sourceFile, error: downloadError } = await admin.storage.from('medq-books').download(job.file_path);
+    if (downloadError || !sourceFile) throw new Error(`تعذر تنزيل الملف من التخزين: ${downloadError?.message || 'unknown error'}`);
+    if (sourceFile.size > 20 * 1024 * 1024) throw new Error('حجم الملف أكبر من 20MB لهذه المعالجة. قسّم الملف إلى أجزاء أصغر ثم ارفعها.');
+    const bytes = new Uint8Array(await sourceFile.arrayBuffer());
+    const fileName = String(book.original_filename || book.title || job.file_path || '').toLowerCase();
+    const extension = fileName.split('.').pop() || '';
+
+    // Existing-question import is deterministic: no Gemini/API key and no question generation.
+    if (job.import_mode === 'extract') {
+      let pages: ParsedTextPage[];
+      if (extension === 'pdf') {
+        pages = await readPdfPages(bytes);
+        const selectableTextLength = pages.reduce((sum, page) => sum + page.text.replace(/\s/g, '').length, 0);
+        if (selectableTextLength < 30) throw new Error('ملف PDF لا يحتوي على نص قابل للتحديد أو النسخ. الملفات الممسوحة ضوئيًا والصور غير مدعومة؛ ارفع PDF نصيًا أو ملف DOCX.');
+      } else if (extension === 'docx') {
+        pages = await readDocxText(bytes);
+      } else if (extension === 'doc') {
+        throw new Error('صيغة DOC القديمة غير مدعومة مباشرة. افتح الملف في Word واحفظه بصيغة DOCX ثم ارفعه مرة أخرى.');
+      } else {
+        throw new Error('نوع الملف غير مدعوم. الصيغ المدعومة: PDF النصي وDOCX فقط.');
+      }
+      const parsed = parseReadyMcqs(pages);
+      const warnings: string[] = [];
+      if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. جرّب أن يكون كل سؤال في سطر مستقل، والاختيارات في أسطر تبدأ بـ A) أو A. أو (A)، ثم B وC وD.');
+      const allowed = lectures || [];
+      const eligible = parsed.questions.filter((q:any)=>{
+        const completeQuestion=typeof q.question==='string' && q.question.trim().length>0 && q.completeOptions===true && Array.isArray(q.options) && q.options.length===4 && q.options.every((option:string)=>typeof option==='string' && option.trim().length>0);
+        if (!completeQuestion) { warnings.push(`السؤال رقم ${q.number}: السؤال أو أحد الاختيارات غير مكتمل، وتم تخطيه.`); return false; }
+        if (!['A','B','C','D'].includes(String(q.answer?.correct||'').toUpperCase())) { warnings.push(`السؤال رقم ${q.number}: لم يتم العثور على إجابة صحيحة واضحة في مفتاح الإجابات، وتم تخطيه.`); return false; }
+        return true;
+      });
+      const publicationMode=job.publication_mode==='auto'?'auto':'review';
+      let insertedCount=0, duplicateCount=0;
+      for (const q of eligible) {
+        let lecture:any=null;
+        if(job.upload_scope==='single_lesson') lecture=allowed.find((l:any)=>String(l.id)===String(job.lecture_id));
+        else if(allowed.length===1) lecture=allowed[0];
+        else {
+          const context=(q.sectionContext+' '+q.excerpt).toLowerCase();
+          const matched=allowed.filter((l:any)=>String(l.title||'').trim().length>2 && context.includes(String(l.title).toLowerCase()));
+          if(matched.length===1) lecture=matched[0];
+        }
+        if(!lecture){warnings.push(`السؤال رقم ${q.number}: تعذر تحديد الدرس التابع له بشكل مؤكد، وتم تخطيه.`);continue;}
+        const normalized=String(q.question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+        const {data:existingRows,error:dupError}=await admin.from('questions').select('id,question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
+        if(dupError) throw new Error(`Duplicate check failed: ${dupError.message}`);
+        if((existingRows||[]).some((r:any)=>String(r.question_text).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized)){duplicateCount++;continue;}
+        const explanation=String(q.answer.explanation||'').trim();
+        const ref=String(q.answer.reference||'').trim();
+        const {data:inserted,error:insertError}=await admin.from('questions').insert({
+          lecture_id:Number(lecture.id),question_text:q.question,options:q.options,difficulty:'medium',source_book:book.title,
+          source_page:q.page,source_excerpt:q.excerpt,source_type:job.source_type==='previous_year'?'previous_year':'practice',
+          source_reference:`Imported from ${book.title} | job:${jobId}${ref?` | Reference: ${ref}`:''}`,
+          created_by:authData.user.id,book_id:book.id,explanation_excerpt:explanation||null,status:'pending',review_status:'pending'
+        }).select('id').single();
+        if(insertError||!inserted) throw new Error(`Question insert failed: ${insertError?.message||'unknown error'}`);
+        const {error:keyError}=await admin.from('question_keys').insert({question_id:inserted.id,correct_option:q.answer.correct,explanation:explanation||null});
+        if(keyError){await admin.from('questions').delete().eq('id',inserted.id);throw new Error(`Answer-key insert failed: ${keyError.message}`);}
+        if(publicationMode==='auto'){
+          const {error:publishError}=await admin.from('questions').update({status:'approved',review_status:'approved',reviewed_by:authData.user.id,reviewed_at:new Date().toISOString()}).eq('id',inserted.id);
+          if(publishError) throw new Error(`Question was extracted with its answer key but could not be auto-published: ${publishError.message}`);
+        }
+        insertedCount++;
+      }
+      if(!insertedCount && !duplicateCount) throw new Error('لم يتم استيراد أي سؤال. راجع تنسيق الأسئلة ومفتاح الإجابات، وتأكد من تحديد درس واحد أو أن عناوين الدروس موجودة بوضوح في الملف، وأن مفتاح الإجابات قابل للتعرف عليه.');
+      const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر. ${publicationMode==='auto'?'تم نشر الأسئلة المكتملة التي تحتوي على نص السؤال والاختيارات الأربعة والإجابة الصحيحة.':'تم إرسال الأسئلة المكتملة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
+      await admin.from('book_upload_jobs').update({processing_status:'completed',processing_notes:note,updated_at:new Date().toISOString()}).eq('id',jobId);
+      return json({success:true,generated_count:insertedCount,duplicate_count:duplicateCount,publication_mode:publicationMode,warnings,note});
+    }
+    throw new Error('طريقة المعالجة غير مدعومة. ارفع ملف أسئلة جاهز واختر استخراج الأسئلة الموجودة فقط.');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    try {
+      if (jobId!) await admin.from('book_upload_jobs').update({ processing_status: 'failed', processing_notes: message, updated_at: new Date().toISOString() }).eq('id', jobId!);
+    } catch { /* preserve the original error */ }
+    return json({ error: message }, 500);
+  }
+});
 
