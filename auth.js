@@ -44,6 +44,7 @@
           <label for="medq-full-name">الاسم الكامل</label>
           <input id="medq-full-name" type="text" autocomplete="name" />
         </div>
+        <div id="medq-invite-wrap" hidden><label for="medq-invite-code">كود الانضمام</label><input id="medq-invite-code" type="text" autocomplete="off" required /></div>
         <div id="medq-semester-wrap" hidden>
           <label for="medq-semester">السمستر الدراسي</label>
           <select id="medq-semester" style="box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #36516d;background:#091a2d;color:white">
@@ -68,6 +69,8 @@
   const nameInput = screen.querySelector("#medq-full-name");
   const semesterWrap = screen.querySelector("#medq-semester-wrap");
   const semesterInput = screen.querySelector("#medq-semester");
+  const inviteWrap = screen.querySelector("#medq-invite-wrap");
+  const inviteInput = screen.querySelector("#medq-invite-code");
   const emailInput = screen.querySelector("#medq-email");
   const passwordInput = screen.querySelector("#medq-password");
   const submitButton = screen.querySelector("#medq-auth-submit");
@@ -88,6 +91,8 @@
     const signup = mode === "signup";
     nameWrap.hidden = !signup;
     semesterWrap.hidden = !signup;
+    inviteWrap.hidden = !signup;
+    inviteInput.required = signup;
     nameInput.required = signup;
     semesterInput.required = signup;
     forgotButton.hidden = signup;
@@ -188,12 +193,14 @@
       if (mode === "signup") {
         const fullName = nameInput.value.trim();
         const semesterId = Number(semesterInput.value);
+        const inviteCode = inviteInput.value.trim().toUpperCase();
+        if (!inviteCode) throw new Error("أدخل كود الانضمام الذي حصلت عليه من الإدارة.");
         if (!fullName) throw new Error("اكتب الاسم الكامل.");
         if (!Number.isInteger(semesterId) || semesterId < 1 || semesterId > 10) throw new Error("اختر السمستر الدراسي.");
         const { data, error } = await client.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName, semester_number: semesterId } }
+          options: { data: { full_name: fullName, semester_number: semesterId, invitation_code: inviteCode } }
         });
         if (error) throw error;
 

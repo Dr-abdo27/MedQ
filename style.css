@@ -32,7 +32,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .lecture-admin-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px solid #eef2f6;padding:5px 0}
 .lecture-admin-row>[data-open-lesson]{flex:1;text-align:start;border:0;background:transparent;padding:8px;color:inherit;cursor:pointer}
 #adminGlobalSemester[hidden]{display:none!important}
-.sidebar {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
+
+/* Invitation-code management */
+.invitation-code-row{display:grid;grid-template-columns:minmax(90px,1fr) auto auto;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--border,#e5e7eb)}
+.invitation-code-row code{font-size:14px;letter-spacing:1px;overflow-wrap:anywhere}
+.invitation-code-row small{grid-column:1/-1;color:var(--muted,#64748b)}
+.invite-used{color:#15803d;font-weight:700}.invite-available{color:#64748b;font-weight:600}
+.favorite-question-card{padding:16px;margin:12px 0;border:1px solid var(--border,#e5e7eb);border-radius:14px}
+.favorite-question-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.favorite-options{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.favorite-option{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--border,#e5e7eb);border-radius:9px}
+.favorite-option.correct{background:#e9f8ee;border-color:#22a35a;color:#166534}
+.favorite-option.incorrect{background:#fff0f0;border-color:#dc4545;color:#991b1b}
+@media(max-width:600px){.invitation-code-row{grid-template-columns:minmax(0,1fr) auto}.invitation-code-row .invite-used,.invitation-code-row .invite-available{grid-column:1/-1}}
