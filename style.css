@@ -55,3 +55,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .mistake-option strong{flex:0 0 auto;}
 .pending-bulk-actions{display:flex;justify-content:flex-end;margin:10px 0 16px;}
 .invitation-code-row .danger-btn{color:#b42318;border-color:#e5a3a0;}
+/* Sidebar vertical scrolling fix */
+.sidebar {
+    height: 100vh;
+    max-height: 100vh;
+    overflow: hidden;
+}
+
+.sidebar nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    align-content: start;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
