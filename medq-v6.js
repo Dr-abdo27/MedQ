@@ -212,6 +212,7 @@
 
   async function initAdmin(){
     const admin=await isAdmin();const nav=document.querySelector('[data-page="admin"]');if(nav)nav.hidden=!admin;const globalSemester=$('adminGlobalSemester');if(globalSemester)globalSemester.hidden=!admin;if(!admin){if(globalSemester){globalSemester.disabled=true;globalSemester.value='';}return;}
+    const bookFileInput=$('bookUpload');if(bookFileInput){bookFileInput.setAttribute('accept','.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document');const uploadLabel=bookFileInput.closest('label');const uploadTitle=uploadLabel?.querySelector('b');const uploadHint=uploadLabel?.querySelector('small');if(uploadTitle)uploadTitle.textContent='رفع ملف أسئلة (PDF أو DOCX)';if(uploadHint)uploadHint.textContent='PDF نصي أو Word DOCX فقط، بدون صور أو ملفات ممسوحة ضوئيًا';}
     if(globalSemester){globalSemester.hidden=false;globalSemester.innerHTML=semesters.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');const saved=localStorage.getItem('medq-admin-active-semester');activeAdminSemesterId=semesters.some(x=>x.id===saved)?saved:(semesters[0]?.id||null);globalSemester.value=activeAdminSemesterId||'';await loadCatalog();fillAdminSubjectSelects();globalSemester.addEventListener('change',async()=>{activeAdminSemesterId=globalSemester.value;localStorage.setItem('medq-admin-active-semester',activeAdminSemesterId);await loadCatalog();fillAdminSubjectSelects();});}
     fillAdminSubjectSelects();
     const {data:bookRows}=await db.from('books').select('id,title').order('created_at',{ascending:false});if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(bookRows||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
@@ -226,17 +227,22 @@
     $('createLesson')?.addEventListener('click',async()=>{const subject_id=$('adminSubjectSelect').value,title=$('adminLessonTitle').value.trim();if(!subject_id||!title){say('adminCatalogMessage','اختر المادة واكتب اسم الدرس.',true);return;}const chosenSubject=subjects.find(x=>String(x.id)===String(subject_id));if(activeAdminSemesterId&&String(chosenSubject?.semester_id)!==String(activeAdminSemesterId)){say('adminCatalogMessage','اختر مادة تابعة للسمستر النشط من أعلى الموقع.',true);return;}const next=lectures.filter(x=>String(x.subject_id)===String(subject_id)).reduce((m,x)=>Math.max(m,x.lecture_order||0),0)+1;const {error}=await db.from('lectures').insert({subject_id,title,lecture_order:next});if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تمت إضافة الدرس.');$('adminLessonTitle').value='';await loadCatalog();fillAdminSubjectSelects();});
     $('uploadBookButton')?.addEventListener('click',async()=>{
       const file=$('bookUpload').files[0],subjectId=$('bookSubject').value,scope=$('bookScope').value,lectureId=$('bookLesson').value,publicationMode=$('bookPublicationMode')?.value==='auto'?'auto':'review';
-      if(!file||!subjectId){say('uploadName','اختر المادة وملف PDF.',true);return;}if(file.type!=='application/pdf'){say('uploadName','يجب اختيار ملف PDF.',true);return;}if(file.size>20*1024*1024){say('uploadName','الحد الأقصى لحجم الملف 20MB.',true);return;}if(scope==='single_lesson'&&!lectureId){say('uploadName','اختر الدرس الذي يخصه الملف.',true);return;}
+      const fileExtension=String(file?.name||'').split('.').pop().toLowerCase();
+      const supportedFile=fileExtension==='pdf'||fileExtension==='docx';
+      if(!file||!subjectId){say('uploadName','اختر المادة وملف PDF أو DOCX.',true);return;}
+      if(!supportedFile){say('uploadName',fileExtension==='doc'?'صيغة DOC القديمة غير مدعومة مباشرة. احفظ الملف بصيغة DOCX ثم ارفعه.':'نوع الملف غير مدعوم. اختر PDF نصيًا أو DOCX.',true);return;}
+      if(file.size>20*1024*1024){say('uploadName','الحد الأقصى لحجم الملف 20MB.',true);return;}if(scope==='single_lesson'&&!lectureId){say('uploadName','اختر الدرس الذي يخصه الملف.',true);return;}
+      const contentType=fileExtension==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       const subject=subjects.find(x=>String(x.id)===String(subjectId));const semester_id=subject?.semester_id;if(!semester_id){say('uploadName','المادة غير مرتبطة بسمستر.',true);return;}
-      $('uploadBookButton').disabled=true;say('uploadName','1/3 جارٍ رفع ملف PDF...');
+      $('uploadBookButton').disabled=true;say('uploadName',`1/3 جارٍ رفع ملف ${fileExtension.toUpperCase()}...`);
       const {data:{user}}=await db.auth.getUser();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${user.id}/${Date.now()}-${safe}`;
-      const uploaded=await db.storage.from('medq-books').upload(path,file,{contentType:'application/pdf',upsert:false});
+      const uploaded=await db.storage.from('medq-books').upload(path,file,{contentType,upsert:false});
       if(uploaded.error){say('uploadName',uploaded.error.message,true);$('uploadBookButton').disabled=false;return;}
       const book=await db.from('books').insert({title:file.name,original_filename:file.name,storage_path:path,uploaded_by:user.id,semester_id,subject_id:subjectId,upload_scope:scope,source_type:$('bookSource').value,target_questions_per_lesson:Number($('bookTargetCount').value)}).select('id').single();
       if(book.error){await db.storage.from('medq-books').remove([path]);say('uploadName',book.error.message,true);$('uploadBookButton').disabled=false;return;}
       const job=await db.from('book_upload_jobs').insert({semester_id,subject_id:subjectId,lecture_id:scope==='single_lesson'?lectureId:null,book_id:book.data.id,file_path:path,uploaded_by:user.id,processing_status:'uploaded',upload_scope:scope,source_type:$('bookSource').value,target_question_count:Number($('bookTargetCount').value),import_mode:'extract',publication_mode:publicationMode}).select('id').single();
       if(job.error){say('uploadName',`تم رفع الكتاب لكن تعذر إنشاء طلب المعالجة: ${job.error.message}`,true);$('uploadBookButton').disabled=false;return;}
-      say('uploadName','2/3 تم الرفع. جارٍ استخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...');
+      say('uploadName','2/3 تم الرفع. جارٍ قراءة الملف واستخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...');
       const processed=await db.functions.invoke('process-book',{body:{job_id:job.data.id}});
       $('uploadBookButton').disabled=false;
       if(processed.error){say('uploadName',`فشلت المعالجة: ${processed.data?.error||processed.error.message}. افتح سجل طلب المعالجة في لوحة Supabase لمعرفة التفاصيل.`,true);return;}
