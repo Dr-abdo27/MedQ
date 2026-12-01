@@ -1,2 +1,1 @@
-MedQ security + PWA + progress update
-2026-12-01
+MedQ 2026-12-01 — mobile login fix + secure admin account deletion

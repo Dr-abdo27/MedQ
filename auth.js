@@ -45,7 +45,7 @@
           <label for="medq-full-name">الاسم الكامل</label>
           <input id="medq-full-name" type="text" autocomplete="name" />
         </div>
-        <div id="medq-invite-wrap" hidden><label for="medq-invite-code">كود الانضمام</label><input id="medq-invite-code" type="text" autocomplete="off" required /></div>
+        <div id="medq-invite-wrap" hidden><label for="medq-invite-code">كود الانضمام</label><input id="medq-invite-code" type="text" autocomplete="off" /></div>
         <div id="medq-semester-wrap" hidden>
           <label for="medq-semester">السمستر الدراسي</label>
           <select id="medq-semester" style="box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #36516d;background:#091a2d;color:white">
@@ -136,6 +136,10 @@
       : "سجّل الدخول للمتابعة إلى منصة التعلم الطبي.";
     setMessage("");
   }
+
+  // Apply login mode immediately so hidden signup-only fields are not required.
+  // Otherwise mobile browsers may block form submission before the submit handler runs.
+  setMode("login");
 
   toggleButton.addEventListener("click", () => setMode(mode === "login" ? "signup" : "login"));
   forgotButton.addEventListener("click", async () => {

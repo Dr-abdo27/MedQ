@@ -417,8 +417,27 @@
     const query=String($('usersSearch')?.value||'').trim().toLowerCase();
     const filtered=cachedAdminUsers.filter(u=>!query||String(u.full_name||'').toLowerCase().includes(query)||String(u.email||'').toLowerCase().includes(query));
     const admins=filtered.filter(u=>u.role==='admin'),students=filtered.filter(u=>u.role!=='admin');
-    const renderGroup=(title,rows)=>`<section class="user-group"><h3>${title} (${rows.length})</h3>${rows.map(u=>`<div class="admin-user-row"><div><b>${esc(u.full_name||(en?'No name':'بدون اسم'))}</b><small>${esc(u.email||(en?'No email':'لا يوجد بريد'))}</small></div><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role==='admin'}" ${u.role==='admin'&&u.user_id===currentAdminUserId?`disabled title="${en?'You cannot remove your own admin role':'لا يمكنك إلغاء صلاحيتك بنفسك'}"`:''}>${u.role==='admin'?'ON · '+(en?'Admin':'مسؤول'):'OFF · '+(en?'Student':'طالب')}</button></div>`).join('')||`<p class="muted">${en?'No accounts in this group.':'لا توجد حسابات في هذه المجموعة.'}</p>`}</section>`;
+    const renderGroup=(title,rows)=>`<section class="user-group"><h3>${title} (${rows.length})</h3>${rows.map(u=>{const self=u.user_id===currentAdminUserId;return `<div class="admin-user-row"><div><b>${esc(u.full_name||(en?'No name':'بدون اسم'))}</b><small>${esc(u.email||(en?'No email':'لا يوجد بريد'))}</small></div><div class="admin-user-actions"><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role==='admin'}" ${u.role==='admin'&&self?`disabled title="${en?'You cannot remove your own admin role':'لا يمكنك إلغاء صلاحيتك بنفسك'}"`:''}>${u.role==='admin'?'ON · '+(en?'Admin':'مسؤول'):'OFF · '+(en?'Student':'طالب')}</button><button type="button" class="delete-user-btn" data-delete-user="${u.user_id}" ${self||u.role==='admin'?`disabled title="${self?(en?'You cannot delete your current account':'لا يمكنك حذف الحساب الذي تستخدمه'):(en?'Remove admin role before deleting this account':'ألغِ صلاحية الأدمن أولًا قبل حذف الحساب')}"`:''} aria-label="${en?'Delete account':'حذف الحساب'}" title="${en?'Delete account':'حذف الحساب'}"><span aria-hidden="true">&#128465;</span></button></div></div>`}).join('')||`<p class="muted">${en?'No accounts in this group.':'لا توجد حسابات في هذه المجموعة.'}</p>`}</section>`;
     root.innerHTML=renderGroup(en?'Administrators':'المسؤولون',admins)+renderGroup(en?'Students':'الطلاب',students);
+    root.querySelectorAll('[data-delete-user]').forEach(btn=>btn.addEventListener('click',async()=>{
+      const userId=btn.dataset.deleteUser;
+      const target=cachedAdminUsers.find(u=>u.user_id===userId);
+      if(!target||userId===currentAdminUserId)return;
+      const displayName=target.full_name||target.email||(en?'this account':'هذا الحساب');
+      const confirmText=en
+        ? `Permanently delete ${displayName} (${target.email||'no email'})? Their personal learning data, attempts, favorites and lesson progress will be deleted. Questions and books they added will be preserved. This cannot be undone.`
+        : `هل تريد حذف حساب ${displayName} (${target.email||'بدون بريد'}) نهائيًا؟ سيتم حذف بياناته الدراسية ومحاولاته ومفضلاته وتقدمه. ستظل الأسئلة والكتب التي أضافها محفوظة. لا يمكن التراجع عن الحذف.`;
+      if(!confirm(confirmText))return;
+      btn.disabled=true;
+      let result;
+      try{result=await db.functions.invoke('admin-delete-user',{body:{user_id:userId}});}
+      catch(e){btn.disabled=false;say('usersMessage',e.message||'تعذر الاتصال بخدمة حذف الحساب.',true);return;}
+      btn.disabled=false;
+      if(result.error){let message=result.error.message||'تعذر حذف الحساب.';try{const body=await result.error.context?.json();if(body?.error)message=body.error;}catch{}say('usersMessage',message,true);return;}
+      if(result.data?.error){say('usersMessage',result.data.error,true);return;}
+      say('usersMessage',en?'Account deleted successfully.':'تم حذف الحساب بنجاح.');
+      await loadAdminUsers();
+    }));
     root.querySelectorAll('[data-user-role]').forEach(btn=>btn.addEventListener('click',async()=>{
       const userId=btn.dataset.userRole,makeAdmin=btn.dataset.currentRole!=='admin';
       const promptText=makeAdmin?(en?'Promote this account to administrator?':'هل تريد ترقية هذا الحساب إلى مسؤول؟'):(en?'Remove administrator access from this account?':'هل تريد إلغاء صلاحية المسؤول لهذا الحساب؟');

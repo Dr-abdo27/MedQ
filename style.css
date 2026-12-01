@@ -99,6 +99,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .user-group{margin:18px 0}
 .user-group h3{font-size:14px;color:#1c405d;padding-bottom:9px;border-bottom:1px solid #e7edf3}
 .admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid #edf1f5}
+.admin-user-actions{display:flex;align-items:center;gap:8px}
+.delete-user-btn{display:inline-grid;place-items:center;width:34px;height:34px;border:1px solid #f0c9cc;border-radius:9px;background:#fff8f8;color:#b4232c;font-size:20px;line-height:1;cursor:pointer}
+.delete-user-btn:hover{background:#ffeded;border-color:#e7aeb3}
+.delete-user-btn:disabled{opacity:.35;cursor:not-allowed}
 .admin-user-row b,.admin-user-row small{display:block;overflow-wrap:anywhere}
 .admin-user-row b{font-size:12px;color:#223e56}
 .admin-user-row small{font-size:10px;color:#8391a1;margin-top:4px}
@@ -107,7 +111,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .role-switch:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){
   .admin-user-row{grid-template-columns:minmax(0,1fr);align-items:start}
-  .admin-user-row .role-switch{justify-self:start}
+  .admin-user-actions{justify-self:start;flex-wrap:wrap}
   .practice-actions>*{flex:1}
   .stat-card>span{font-size:10px;padding-inline-start:38px}
 }
