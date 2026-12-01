@@ -1,2 +1,2 @@
-MedQ QuestionFiles build
-2026-11-28
+MedQ security + PWA + progress update
+2026-12-01

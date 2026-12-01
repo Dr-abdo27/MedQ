@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "MedQ - Medical Learning",
+  "short_name": "MedQ",
+  "description": "منصة MedQ للتعلم الطبي والتدريب على الأسئلة",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f8fc",
+  "theme_color": "#102b46",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

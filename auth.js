@@ -38,6 +38,7 @@
     <div id="medq-auth-card">
       <div style="font-size:13px;letter-spacing:3px;color:#5de0d0;margin-bottom:12px">MEDICAL LEARNING PLATFORM</div>
       <h1>MedQ</h1>
+      <button id="medq-install-app" type="button" style="width:100%;margin:8px 0 14px;padding:11px;border:1px solid #4d8d99;border-radius:10px;background:#173b52;color:#dffaf5;cursor:pointer;font-weight:700">تثبيت MedQ على الهاتف</button>
       <p id="medq-auth-subtitle">سجّل الدخول للمتابعة إلى منصة التعلم الطبي.</p>
       <form id="medq-auth-form">
         <div id="medq-name-wrap" hidden>
@@ -63,6 +64,37 @@
       <div id="medq-auth-message" role="status" aria-live="polite"></div>
     </div>`;
   document.body.insertBefore(screen, document.body.firstChild);
+
+  // PWA install is available before sign-in so visitors can install MedQ first.
+  let deferredInstallPrompt = null;
+  const installButton = screen.querySelector("#medq-install-app");
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+  });
+  if (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone) {
+    if (installButton) {
+      installButton.textContent = "MedQ مثبت بالفعل";
+      installButton.disabled = true;
+    }
+  }
+  installButton?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      return;
+    }
+    if (isIOS) {
+      alert("لتثبيت MedQ على iPhone أو iPad: اضغط زر المشاركة في Safari، ثم اختر Add to Home Screen (إضافة إلى الشاشة الرئيسية).");
+    } else {
+      alert("إذا لم يظهر خيار التثبيت الآن، افتح الموقع من Chrome أو المتصفح المدعوم، ثم افتح قائمة المتصفح واختر تثبيت التطبيق أو Add to Home screen.");
+    }
+  });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch((error) => console.warn("PWA service worker:", error)));
+  }
 
   const form = screen.querySelector("#medq-auth-form");
   const nameWrap = screen.querySelector("#medq-name-wrap");
@@ -144,7 +176,9 @@
     }
 
     const adminLink = document.querySelector('.nav-link[data-page="admin"]');
+    const usersLink = document.querySelector('.nav-link[data-page="users"]');
     if (adminLink) adminLink.hidden = role !== "admin";
+    if (usersLink) usersLink.hidden = role !== "admin";
 
     screen.style.display = "none";
     shell.style.display = "";
@@ -170,6 +204,37 @@
         window.medqUserRole = null;
         shell.style.display = "none";
         document.body.insertBefore(screen, document.body.firstChild);
+
+  // PWA install is available before sign-in so visitors can install MedQ first.
+  let deferredInstallPrompt = null;
+  const installButton = screen.querySelector("#medq-install-app");
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+  });
+  if (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone) {
+    if (installButton) {
+      installButton.textContent = "MedQ مثبت بالفعل";
+      installButton.disabled = true;
+    }
+  }
+  installButton?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      return;
+    }
+    if (isIOS) {
+      alert("لتثبيت MedQ على iPhone أو iPad: اضغط زر المشاركة في Safari، ثم اختر Add to Home Screen (إضافة إلى الشاشة الرئيسية).");
+    } else {
+      alert("إذا لم يظهر خيار التثبيت الآن، افتح الموقع من Chrome أو المتصفح المدعوم، ثم افتح قائمة المتصفح واختر تثبيت التطبيق أو Add to Home screen.");
+    }
+  });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch((error) => console.warn("PWA service worker:", error)));
+  }
         screen.style.display = "grid";
         setMode("login");
         setMessage("تم تسجيل الخروج.");
