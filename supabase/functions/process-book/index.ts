@@ -234,10 +234,28 @@ Deno.serve(async (req) => {
     const { data: job, error: jobError } = await admin.from('book_upload_jobs').select('*').eq('id', jobId).single();
     if (jobError || !job) return json({ error: 'Upload job not found.' }, 404);
     if (job.processing_status === 'completed') return json({ success: true, already_completed: true, generated_count: 0 });
-    if (job.processing_status === 'processing') return json({ error: 'This book is already being processed.' }, 409);
     if (job.uploaded_by !== authData.user.id) return json({ error: 'You can process only a book uploaded by your admin account.' }, 403);
+    if (job.processing_status === 'processing') {
+      const lastUpdate = new Date(job.updated_at || job.created_at || 0).getTime();
+      const stale = Number.isFinite(lastUpdate) && Date.now() - lastUpdate > 15 * 60 * 1000;
+      if (!stale) return json({ error: 'This book is already being processed.' }, 409);
+      const { error: staleError } = await admin.from('book_upload_jobs').update({
+        processing_status: 'failed',
+        processing_notes: 'تم اعتبار محاولة المعالجة السابقة متوقفة بعد تجاوز مهلة 15 دقيقة. يمكنك إعادة المحاولة أو حذف الملف.',
+        updated_at: new Date().toISOString(),
+      }).eq('id', jobId).eq('processing_status', 'processing');
+      if (staleError) throw staleError;
+      job.processing_status = 'failed';
+    }
+    if (job.upload_scope === 'single_lesson' && !job.lecture_id) {
+      throw new Error('هذا الملف محدد لدرس واحد لكن لم يتم حفظ رقم الدرس. احذف سجل الرفع أو ارفع الملف مرة أخرى بعد اختيار الدرس.');
+    }
 
-    await admin.from('book_upload_jobs').update({ processing_status: 'processing', processing_notes: 'جارٍ قراءة ملف PDF أو Word النصي واستخراج الأسئلة والإجابات الموجودة بداخله.', updated_at: new Date().toISOString() }).eq('id', jobId);
+    const { data: claimedJob, error: claimError } = await admin.from('book_upload_jobs')
+      .update({ processing_status: 'processing', processing_notes: 'جارٍ قراءة ملف PDF أو Word النصي واستخراج الأسئلة والإجابات الموجودة بداخله.', updated_at: new Date().toISOString() })
+      .eq('id', jobId).in('processing_status', ['uploaded', 'failed']).select('id').maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimedJob) return json({ error: 'تعذر بدء المعالجة لأن حالة الملف تغيرت. حدّث القائمة وحاول مرة أخرى.' }, 409);
 
     const { data: book, error: bookError } = await admin.from('books').select('id,title,original_filename,storage_path').eq('id', job.book_id).single();
     if (bookError || !book) throw new Error('Book record not found.');
