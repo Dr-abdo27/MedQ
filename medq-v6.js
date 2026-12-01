@@ -251,13 +251,14 @@
       const status=related.map(j=>isStaleProcessingJob(j)?'معالجة متوقفة (يمكن حذفها)':j.processing_status).join('، ')||'غير معالج';
       const hasActiveProcessing=related.some(j=>j.processing_status==='processing'&&!isStaleProcessingJob(j));
       const semester=semesters.find(x=>String(x.id)===String(book.semester_id));
-      rows.push(`<article class="live-question-card"><h3>${esc(book.original_filename||book.title)}</h3><p>${esc(semester?.name||'سمستر غير محدد')} · ${esc(subject?.name||'مادة غير محددة')} · ${importedCount} سؤال مستورد · ${esc(status)}</p><small class="muted">${book.created_at?new Date(book.created_at).toLocaleString('ar-EG'):''}</small><div><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" ${hasActiveProcessing?'disabled title="المعالجة ما زالت نشطة"':''}>حذف الملف مع الاحتفاظ بالأسئلة</button></div></article>`);
+      rows.push(`<article class="live-question-card"><h3>${esc(book.original_filename||book.title)}</h3><p>${esc(semester?.name||'سمستر غير محدد')} · ${esc(subject?.name||'مادة غير محددة')} · ${importedCount} سؤال مستورد · ${esc(status)}</p><small class="muted">${book.created_at?new Date(book.created_at).toLocaleString('ar-EG'):''}</small><div class="book-delete-actions"><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" data-delete-mode="preserve" ${hasActiveProcessing?'disabled title="المعالجة ما زالت نشطة"':''}>حذف الكتاب فقط</button><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" data-delete-mode="with_questions" ${hasActiveProcessing?'disabled title="المعالجة ما زالت نشطة"':''}>حذف الكتاب مع أسئلته</button></div></article>`);
     }
     root.innerHTML=rows.join('')||'<p class="muted">لا توجد ملفات مرفوعة.</p>';
     root.querySelectorAll('[data-delete-uploaded-book]').forEach(btn=>btn.addEventListener('click',async()=>{
       const bookId=btn.dataset.deleteUploadedBook;
       const book=books.find(x=>String(x.id)===String(bookId));
-      if(await deleteBooksPreservingQuestions([book],btn,true)) await refreshBookAdminViews();
+      const mode=btn.dataset.deleteMode||'preserve';
+      if(await deleteBooks([book],mode,btn)) await refreshBookAdminViews();
     }));
   }
   async function refreshBookAdminViews(){
@@ -265,33 +266,42 @@
     if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(remainingBooks||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
     await loadUploadedBooks();await loadAdminStats();
   }
-  async function deleteBooksPreservingQuestions(books,button=null,askConfirm=true){
+  async function deleteBooks(books,mode='preserve',button=null){
     const selected=(books||[]).filter(Boolean);
     if(!selected.length){alert('لا توجد كتب لحذفها.');return false;}
+    if(!['preserve','with_questions'].includes(mode)){alert('اختيار الحذف غير صحيح.');return false;}
     const ids=selected.map(b=>b.id);
     const {data:jobs,error:jobsError}=await db.from('book_upload_jobs').select('id,book_id,processing_status,created_at,updated_at').in('book_id',ids);
     if(jobsError){alert('تعذر فحص حالة معالجة الكتب: '+jobsError.message);return false;}
     const active=(jobs||[]).filter(j=>j.processing_status==='processing'&&!isStaleProcessingJob(j));
     if(active.length){alert('هناك كتاب ما زالت معالجته نشطة. انتظر انتهاءها ثم حاول الحذف مرة أخرى.');return false;}
     const names=selected.map(b=>'• '+(b.original_filename||b.title)).join('\n');
-    if(askConfirm&&!confirm(`سيتم حذف ${selected.length===1?'الكتاب':'كل الكتب المحددة'} وملفاتها وسجلات المعالجة، مع الاحتفاظ بجميع الأسئلة المستخرجة ومفاتيح إجاباتها وسجلات الطلاب. ستظل مراجع الأسئلة والنصوص المستخرجة محفوظة.\n\n${names}\n\nهل تريد المتابعة؟`))return false;
+    const destructive=mode==='with_questions';
+    const description=destructive
+      ? 'سيتم حذف ملفات الكتب والأسئلة المرتبطة بها من بنك الأسئلة. سيؤدي ذلك إلى حذف مفاتيح الإجابات وسجلات المحاولات والمفضلة والتقدم المرتبطة بهذه الأسئلة إذا كانت مرتبطة بها بعلاقات الحذف في قاعدة البيانات. لا يمكن التراجع عن هذا الإجراء.'
+      : 'سيتم حذف ملفات الكتب وسجلات الرفع فقط، مع الاحتفاظ بجميع الأسئلة المستخرجة ومفاتيح الإجابات وسجلات الطلاب ومراجع المصدر.';
+    if(!confirm(`${description}\n\n${names}\n\nهل تريد المتابعة؟`))return false;
+    if(destructive&&!confirm('تأكيد أخير: أنت تختار حذف الأسئلة المرتبطة بهذه الكتب أيضًا، وليس الملفات فقط. هل أنت متأكد؟'))return false;
     const originalText=button?.textContent;
     if(button){button.disabled=true;button.textContent='جارٍ الحذف...';}
     try{
       const paths=selected.map(b=>b.storage_path).filter(Boolean);
-      for(let i=0;i<paths.length;i+=100){
-        const {error:storageError}=await db.storage.from('medq-books').remove(paths.slice(i,i+100));
-        if(storageError)throw new Error('تعذر حذف ملفات التخزين: '+storageError.message);
-      }
-      const {data:deletedCount,error}=await db.rpc('admin_delete_books_preserve_questions',{p_book_ids:ids});
+      // Call the database operation first so a database rejection does not leave
+      // book metadata removed while the storage file remains.
+      const rpcName=destructive?'admin_delete_books_with_questions':'admin_delete_books_preserve_questions';
+      const {data:deletedCount,error}=await db.rpc(rpcName,{p_book_ids:ids});
       if(error)throw new Error(error.message);
       if(Number(deletedCount)!==selected.length)console.warn('Deleted book count differs from requested count',deletedCount,selected.length);
+      for(let i=0;i<paths.length;i+=100){
+        const {error:storageError}=await db.storage.from('medq-books').remove(paths.slice(i,i+100));
+        if(storageError)console.error('Book metadata deleted but storage cleanup failed:',storageError.message);
+      }
       return true;
     }catch(error){
-      alert('تعذر إكمال حذف الكتب: '+(error?.message||String(error))+'\nلم يتم حذف الأسئلة المستخرجة.');
+      alert('تعذر إكمال الحذف: '+(error?.message||String(error))+'\nلم يتم إكمال حذف سجلات الكتب.');
       return false;
     }finally{
-      if(button){button.disabled=false;button.textContent=originalText||'حذف الملف مع الاحتفاظ بالأسئلة';}
+      if(button){button.disabled=false;button.textContent=originalText||'حذف الكتاب';}
     }
   }
 
@@ -307,7 +317,9 @@
       const {data:allBooks,error}=await db.from('books').select('id,title,original_filename,storage_path,created_at').order('created_at',{ascending:false});
       if(error){say('adminCatalogMessage',error.message,true);return;}
       if(!allBooks?.length){alert('لا توجد كتب مرفوعة لحذفها.');return;}
-      if(await deleteBooksPreservingQuestions(allBooks,button,true)) await refreshBookAdminViews();
+      const choice=prompt('اختر نوع الحذف بكتابة الرقم:\n1 - حذف كل ملفات الكتب فقط مع الاحتفاظ بالأسئلة\n2 - حذف كل الكتب والأسئلة المرتبطة بها\n\nاكتب 1 أو 2');
+      if(choice!=='1'&&choice!=='2')return;
+      if(await deleteBooks(allBooks,choice==='2'?'with_questions':'preserve',button)) await refreshBookAdminViews();
     });
     await setupInvitationAdmin();await loadAdminUsers();$('refreshUsers')?.addEventListener('click',loadAdminUsers);$('usersSearch')?.addEventListener('input',renderAdminUsers);
     const {data:adminUsers}=await db.rpc('admin_list_users');
@@ -521,6 +533,17 @@
       if(!wrap.hidden)await loadInvitationCodes();
     });
     $('refreshInvitationCodes').addEventListener('click',loadInvitationCodes);
+    $('deleteUnusedInvitationCodes')?.addEventListener('click',async()=>{
+      const button=$('deleteUnusedInvitationCodes');
+      if(!confirm('سيتم حذف جميع أكواد الدعوة التي لم يستخدمها أي طالب فقط. الأكواد المستخدمة وحسابات الطلاب لن تتأثر. هل تريد المتابعة؟'))return;
+      button.disabled=true;
+      const {data,error}=await db.rpc('admin_delete_all_unused_invitation_codes');
+      button.disabled=false;
+      if(error){say('invitationAdminMessage',error.message,true);return;}
+      const deleted=Number(data)||0;
+      say('invitationAdminMessage',`تم حذف ${deleted} كود غير مستخدم. الأكواد المستخدمة لم يتم المساس بها.`);
+      await loadInvitationCodes();
+    });
   }
 
   async function boot(){

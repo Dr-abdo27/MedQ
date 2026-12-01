@@ -165,3 +165,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .mistake-item .medical-question{margin:12px 0}
 .tool-editor[hidden],[data-note-editor][hidden],[data-report-editor][hidden]{display:none!important}
 .favorite-sample.favorite-question-card{display:block}
+
+.inline-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
