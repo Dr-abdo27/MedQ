@@ -8,6 +8,72 @@
   const say = (id, text, bad=false) => { const n=$(id); if(n){n.textContent=text;n.style.color=bad?'#b42318':'';} };
   const isSubjectWidePastLecture = (lecture) => String(lecture?.title || '').startsWith('Previous Years — Subject-wide');
   const optionLabel = (i, value) => `${'ABCD'[i]}. ${value}`;
+  const isStaleProcessingJob = (job) => {
+    if (job?.processing_status !== 'processing') return false;
+    const stamp = new Date(job.updated_at || job.created_at || 0).getTime();
+    return Number.isFinite(stamp) && Date.now() - stamp > 15 * 60 * 1000;
+  };
+  function setFavoriteButtonState(button, active) {
+    button.dataset.favoriteActive = active ? 'true' : 'false';
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    button.setAttribute('aria-label', active ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
+    button.title = active ? 'إزالة من المفضلة' : 'إضافة للمفضلة';
+    const icon = button.querySelector('span');
+    if (icon) icon.textContent = active ? '♥' : '♡';
+    button.classList.toggle('is-favorite', active);
+  }
+  async function bindFavoriteButtons(root, afterChange = null) {
+    if (!root) return;
+    const buttons = [...root.querySelectorAll('[data-favorite]')];
+    if (!buttons.length) return;
+    const ids = [...new Set(buttons.map(b => b.dataset.favorite).filter(Boolean))];
+    const { data: savedRows } = await db.from('favorites').select('question_id').in('question_id', ids);
+    const saved = new Set((savedRows || []).map(x => String(x.question_id)));
+    buttons.forEach(button => {
+      setFavoriteButtonState(button, saved.has(String(button.dataset.favorite)));
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        const questionId = button.dataset.favorite;
+        const wasFavorite = button.dataset.favoriteActive === 'true';
+        button.disabled = true;
+        const { data: authData } = await db.auth.getUser();
+        const user = authData?.user;
+        if (!user) { button.disabled = false; return; }
+        const result = wasFavorite
+          ? await db.from('favorites').delete().eq('student_id', user.id).eq('question_id', questionId)
+          : await db.from('favorites').upsert({ student_id: user.id, question_id: questionId }, { onConflict: 'student_id,question_id' });
+        button.disabled = false;
+        if (result.error) { console.error('Favorite toggle failed:', result.error); return; }
+        setFavoriteButtonState(button, !wasFavorite);
+        if (afterChange) await afterChange(questionId, !wasFavorite);
+      });
+    });
+  }
+  function renderQuestionTree(rows, cardRenderer) {
+    const subjectsMap = new Map();
+    (rows || []).forEach(row => {
+      const subjectKey = String(row.subject_id ?? row.subject_name ?? 'unknown');
+      if (!subjectsMap.has(subjectKey)) subjectsMap.set(subjectKey, { name: row.subject_name || 'مادة غير محددة', rows: [] });
+      subjectsMap.get(subjectKey).rows.push(row);
+    });
+    return [...subjectsMap.values()].map(subject => {
+      const lecturesMap = new Map();
+      subject.rows.forEach(row => {
+        const lectureKey = String(row.lecture_id ?? row.lecture_title ?? 'unknown');
+        if (!lecturesMap.has(lectureKey)) lecturesMap.set(lectureKey, { title: isSubjectWidePastLecture({ title: row.lecture_title }) ? 'كل أسئلة السنين السابقة للمادة' : (row.lecture_title || 'درس غير محدد'), rows: [] });
+        lecturesMap.get(lectureKey).rows.push(row);
+      });
+      const lessonMarkup = [...lecturesMap.values()].map(lesson =>
+        `<details class="medq-tree-group medq-tree-lesson"><summary><span>${esc(lesson.title)}</span><small>${lesson.rows.length} سؤال</small></summary><div class="medq-tree-content">${lesson.rows.map(cardRenderer).join('')}</div></details>`
+      ).join('');
+      const count = subject.rows.length;
+      return `<details class="medq-tree-group medq-tree-subject"><summary><span>${esc(subject.name)}</span><small>${count} سؤال</small></summary><div class="medq-tree-content">${lessonMarkup}</div></details>`;
+    }).join('');
+  }
+  function renderQuestionTreeSection(title, rows, cardRenderer) {
+    if (!rows?.length) return '';
+    return `<section class="medq-question-section"><h2>${esc(title)}</h2>${renderQuestionTree(rows, cardRenderer)}</section>`;
+  }
 
   async function loadCatalog() {
     const semResult=await db.from('semesters').select('id,semester_number,name,is_active').order('semester_number');
@@ -55,7 +121,7 @@
       return `<div class="exam-subject-group"><h3>${esc(sub.name)}</h3>${ls.map(l=>`<label class="exam-lesson-option"><input type="checkbox" value="${l.id}" class="exam-lesson-check"> ${esc(isSubjectWidePastLecture(l)?'كل أسئلة السنوات السابقة للمادة':l.title)}</label>`).join('')||'<small>لا توجد دروس.</small>'}</div>`;
     }).join(''):'<p class="muted">لا توجد مواد أو دروس في سمسترك حتى الآن.</p>';
   }
-  async function loadSmartReview(){const root=$('practiceQuestions');root.innerHTML='<p class="muted">جارٍ تحميل الأسئلة المستحقة للمراجعة...</p>';const {data,error}=await db.rpc('get_due_review_questions',{p_limit:40});if(error){root.textContent=error.message;return;}if(!data?.length){root.innerHTML='<div class="empty-state"><h3>لا توجد مراجعات مستحقة الآن</h3><p>ستظهر هنا الأسئلة التي حان موعد مراجعتها.</p></div>';return;}root.innerHTML=data.map((q,i)=>questionCard(q,i,'practice')).join('');root.querySelectorAll('[data-practice-answer]').forEach(btn=>btn.addEventListener('click',()=>answerPractice(btn.dataset.question,Number(btn.dataset.option),btn.closest('.live-question-card'))));root.querySelectorAll('[data-favorite]').forEach(btn=>btn.addEventListener('click',async()=>{const {data:{user}}=await db.auth.getUser();const {error}=await db.from('favorites').upsert({student_id:user.id,question_id:btn.dataset.favorite},{onConflict:'student_id,question_id'});btn.textContent=error?'تعذر الحفظ':'♥ تمت الإضافة';}));
+  async function loadSmartReview(){const root=$('practiceQuestions');root.innerHTML='<p class="muted">جارٍ تحميل الأسئلة المستحقة للمراجعة...</p>';const {data,error}=await db.rpc('get_due_review_questions',{p_limit:40});if(error){root.textContent=error.message;return;}if(!data?.length){root.innerHTML='<div class="empty-state"><h3>لا توجد مراجعات مستحقة الآن</h3><p>ستظهر هنا الأسئلة التي حان موعد مراجعتها.</p></div>';return;}root.innerHTML=data.map((q,i)=>questionCard(q,i,'practice')).join('');root.querySelectorAll('[data-practice-answer]').forEach(btn=>btn.addEventListener('click',()=>answerPractice(btn.dataset.question,Number(btn.dataset.option),btn.closest('.live-question-card'))));await bindFavoriteButtons(root);
     root.querySelectorAll('[data-note-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const editor=btn.closest('.question-tools').querySelector('[data-note-editor]');editor.hidden=!editor.hidden;btn.setAttribute('aria-expanded',String(!editor.hidden));}));
     root.querySelectorAll('[data-report-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const editor=btn.closest('.question-tools').querySelector('[data-report-editor]');editor.hidden=!editor.hidden;}));
     root.querySelectorAll('[data-save-note]').forEach(btn=>btn.addEventListener('click',async()=>{const note=btn.closest('[data-note-editor]').querySelector('textarea').value.trim();if(!note)return;const {data:{user}}=await db.auth.getUser();const {error}=await db.from('student_question_notes').upsert({student_id:user.id,question_id:btn.dataset.saveNote,note},{onConflict:'student_id,question_id'});btn.textContent=error?'تعذر الحفظ':'تم حفظ الملاحظة';}));
@@ -70,7 +136,7 @@
     if(!data?.length){root.innerHTML='<div class="empty-state"><h3>لا توجد أسئلة منشورة لهذا الدرس حاليًا</h3><p>ستظهر الأسئلة بعد إضافتها واعتمادها من الإدارة.</p></div>';return;}
     root.innerHTML=data.map((q,i)=>questionCard(q,i,source)).join('');
     root.querySelectorAll('[data-practice-answer]').forEach(btn=>btn.addEventListener('click',()=>answerPractice(btn.dataset.question,Number(btn.dataset.option),btn.closest('.live-question-card'))));
-    root.querySelectorAll('[data-favorite]').forEach(btn=>btn.addEventListener('click',async()=>{const {data:{user}}=await db.auth.getUser();const {error}=await db.from('favorites').upsert({student_id:user.id,question_id:btn.dataset.favorite},{onConflict:'student_id,question_id'});btn.textContent=error?error.message:'♥ تمت الإضافة للمفضلة';}));
+    await bindFavoriteButtons(root);
     root.querySelectorAll('[data-note-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const editor=btn.closest('.question-tools').querySelector('[data-note-editor]');editor.hidden=!editor.hidden;btn.setAttribute('aria-expanded',String(!editor.hidden));}));
     root.querySelectorAll('[data-report-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const editor=btn.closest('.question-tools').querySelector('[data-report-editor]');editor.hidden=!editor.hidden;btn.setAttribute('aria-expanded',String(!editor.hidden));}));
     root.querySelectorAll('[data-save-note]').forEach(btn=>btn.addEventListener('click',async()=>{const note=btn.closest('[data-note-editor]').querySelector('textarea').value.trim();if(!note){btn.textContent='اكتب ملاحظة أولًا';return;}const {data:{user}}=await db.auth.getUser();const {error}=await db.from('student_question_notes').upsert({student_id:user.id,question_id:btn.dataset.saveNote,note},{onConflict:'student_id,question_id'});btn.textContent=error?'تعذر الحفظ':'تم حفظ الملاحظة';}));
@@ -94,7 +160,7 @@
   }
   function questionCard(q,i,source){
     const options=Array.isArray(q.options)?q.options:[];
-    return `<article class="live-question-card" data-question-card="${q.id}"><div class="question-meta">${source==='practice'?'LESSON PRACTICE':'PREVIOUS YEARS'} · ${i+1}${currentUserIsAdmin&&q.review_status?` · ${esc(q.review_status)}`:''}</div><h3>${esc(q.question_text)}</h3><div class="live-options">${options.map((o,j)=>`<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j,o))}</button>`).join('')}</div><div class="live-feedback" hidden></div>${currentUserIsAdmin?`<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">تعديل السؤال</button><button type="button" data-admin-delete-question="${q.id}">حذف السؤال</button></div>`:''}<div class="question-tools"><button type="button" class="tool-icon" data-favorite="${q.id}" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span><small>المفضلة</small></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
+    return `<article class="live-question-card" data-question-card="${q.id}"><div class="question-meta">${source==='practice'?'LESSON PRACTICE':'PREVIOUS YEARS'} · ${i+1}${currentUserIsAdmin&&q.review_status?` · ${esc(q.review_status)}`:''}</div><h3>${esc(q.question_text)}</h3><div class="live-options">${options.map((o,j)=>`<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j,o))}</button>`).join('')}</div><div class="live-feedback" hidden></div>${currentUserIsAdmin?`<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">تعديل السؤال</button><button type="button" data-admin-delete-question="${q.id}">حذف السؤال</button></div>`:''}<div class="question-tools"><button type="button" class="tool-icon favorite-toggle" data-favorite="${q.id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
   }
   async function answerPractice(questionId,selected,card){
     const buttons=[...card.querySelectorAll('[data-practice-answer]')]; buttons.forEach(b=>b.disabled=true);
@@ -171,7 +237,7 @@
     if(error){root.textContent='تعذر تحميل الملفات: '+error.message;return;}
     if(!books?.length){root.innerHTML='<p class="muted">لا توجد ملفات مرفوعة حتى الآن.</p>';return;}
     const {data:subjectRows}=await db.from('subjects').select('id,name').in('id',[...new Set(books.map(b=>b.subject_id).filter(Boolean))]);
-    const {data:jobs, error:jobsError}=await db.from('book_upload_jobs').select('id,book_id,processing_status,processing_notes,created_at').in('book_id',books.map(b=>b.id)).order('created_at',{ascending:false});
+    const {data:jobs, error:jobsError}=await db.from('book_upload_jobs').select('id,book_id,processing_status,processing_notes,created_at,updated_at').in('book_id',books.map(b=>b.id)).order('created_at',{ascending:false});
     if(jobsError){root.textContent='تعذر تحميل سجل المعالجة: '+jobsError.message;return;}
     const rows=[];
     for(const book of books){
@@ -182,78 +248,51 @@
         if(!countError) importedCount+=count||0;
       }
       const subject=(subjectRows||[]).find(x=>String(x.id)===String(book.subject_id));
-      const status=related.map(j=>j.processing_status).join('، ')||'غير معالج';
-      const isProcessing=related.some(j=>j.processing_status==='processing');
+      const status=related.map(j=>isStaleProcessingJob(j)?'معالجة متوقفة (يمكن حذفها)':j.processing_status).join('، ')||'غير معالج';
+      const hasActiveProcessing=related.some(j=>j.processing_status==='processing'&&!isStaleProcessingJob(j));
       const semester=semesters.find(x=>String(x.id)===String(book.semester_id));
-      rows.push(`<article class="live-question-card"><h3>${esc(book.original_filename||book.title)}</h3><p>${esc(semester?.name||'سمستر غير محدد')} · ${esc(subject?.name||'مادة غير محددة')} · ${importedCount} سؤال مستورد · ${esc(status)}</p><small class="muted">${book.created_at?new Date(book.created_at).toLocaleString('ar-EG'):''}</small><div><button class="outline-btn" data-delete-uploaded-book="${esc(book.id)}" ${isProcessing?'disabled title="لا يمكن الحذف أثناء المعالجة"':''}>حذف الملف وأسئلته المستوردة</button></div></article>`);
+      rows.push(`<article class="live-question-card"><h3>${esc(book.original_filename||book.title)}</h3><p>${esc(semester?.name||'سمستر غير محدد')} · ${esc(subject?.name||'مادة غير محددة')} · ${importedCount} سؤال مستورد · ${esc(status)}</p><small class="muted">${book.created_at?new Date(book.created_at).toLocaleString('ar-EG'):''}</small><div><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" ${hasActiveProcessing?'disabled title="المعالجة ما زالت نشطة"':''}>حذف الملف مع الاحتفاظ بالأسئلة</button></div></article>`);
     }
     root.innerHTML=rows.join('')||'<p class="muted">لا توجد ملفات مرفوعة.</p>';
     root.querySelectorAll('[data-delete-uploaded-book]').forEach(btn=>btn.addEventListener('click',async()=>{
       const bookId=btn.dataset.deleteUploadedBook;
       const book=books.find(x=>String(x.id)===String(bookId));
-      const related=(jobs||[]).filter(j=>String(j.book_id)===String(bookId));
-      if(await deleteUploadedBookRecord(book,related,btn,true)){
-        const {data:remainingBooks}=await db.from('books').select('id,title').order('created_at',{ascending:false});
-        if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(remainingBooks||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
-        await loadUploadedBooks();await loadAdminStats();
-      }
+      if(await deleteBooksPreservingQuestions([book],btn,true)) await refreshBookAdminViews();
     }));
   }
-
-  async function deleteUploadedBookRecord(book,related,button=null,askConfirm=true){
-    if(!book)return false;
-    const label=book.original_filename||book.title;
-    const setBusy=(value)=>{if(button){button.disabled=value;button.textContent=value?'جارٍ الحذف...':'حذف الملف وأسئلته المستوردة';}};
-    if(related.some(j=>j.processing_status==='processing')){
-      alert(`لا يمكن حذف «${label}» أثناء معالجته. انتظر انتهاء المعالجة ثم حدّث القائمة.`);
-      return false;
-    }
-    if(askConfirm&&!confirm(`تأكيد حذف الملف «${label}»؟ سيتم حذف الأسئلة المستوردة من هذا الملف ومفاتيح إجاباتها وسجل المعالجة. لا تُحذف الأسئلة اليدوية المرتبطة بالكتاب.`))return false;
-    setBusy(true);
-    if(book.storage_path){
-      const storage=await db.storage.from('medq-books').remove([book.storage_path]);
-      if(storage.error){alert('تعذر حذف الملف من التخزين؛ لم يتم حذف الأسئلة: '+storage.error.message);setBusy(false);return false;}
-    }
-    for(const job of related){
-      const marker=`job:${job.id}`;
-      const ids=[];let from=0;const pageSize=500;
-      while(true){
-        const {data:qRows,error:qError}=await db.from('questions').select('id,source_reference').ilike('source_reference',`%${marker}%`).range(from,from+pageSize-1);
-        if(qError){alert('تم حذف ملف التخزين، لكن تعذر تحديد أسئلة الاستيراد. لم نحذف أي سؤال: '+qError.message);setBusy(false);return false;}
-        ids.push(...(qRows||[]).filter(q=>String(q.source_reference||'').includes(marker)).map(q=>q.id));
-        if(!qRows||qRows.length<pageSize)break;from+=pageSize;
-      }
-      for(let i=0;i<ids.length;i+=500){
-        const batch=ids.slice(i,i+500);
-        const keys=await db.from('question_keys').delete().in('question_id',batch);
-        if(keys.error){alert('تعذر حذف مفاتيح إجابات الأسئلة: '+keys.error.message+' — لم نحذف هذه الدفعة من الأسئلة.');setBusy(false);return false;}
-        const questions=await db.from('questions').delete().in('id',batch);
-        if(questions.error){alert('تعذر حذف الأسئلة المستوردة: '+questions.error.message);setBusy(false);return false;}
-      }
-    }
-    if(related.length){
-      const delJobs=await db.from('book_upload_jobs').delete().in('id',related.map(j=>j.id));
-      if(delJobs.error){alert('حُذف الملف وأسئلته، لكن تعذر حذف سجل المعالجة: '+delJobs.error.message);setBusy(false);return false;}
-    }
-    const delBook=await db.from('books').delete().eq('id',book.id);
-    if(delBook.error){alert('تم حذف الملف وأسئلته المستوردة، لكن تعذر حذف سجل الملف: '+delBook.error.message);setBusy(false);return false;}
-    setBusy(false);
-    return true;
+  async function refreshBookAdminViews(){
+    const {data:remainingBooks}=await db.from('books').select('id,title').order('created_at',{ascending:false});
+    if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(remainingBooks||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
+    await loadUploadedBooks();await loadAdminStats();
   }
-
-
-  async function removeOldBookPreservingQuestions(book,related){
-    if(book.storage_path){
-      const storage=await db.storage.from('medq-books').remove([book.storage_path]);
-      if(storage.error){alert(`تعذر حذف ملف التخزين «${book.original_filename||book.title}»: ${storage.error.message}`);return false;}
+  async function deleteBooksPreservingQuestions(books,button=null,askConfirm=true){
+    const selected=(books||[]).filter(Boolean);
+    if(!selected.length){alert('لا توجد كتب لحذفها.');return false;}
+    const ids=selected.map(b=>b.id);
+    const {data:jobs,error:jobsError}=await db.from('book_upload_jobs').select('id,book_id,processing_status,created_at,updated_at').in('book_id',ids);
+    if(jobsError){alert('تعذر فحص حالة معالجة الكتب: '+jobsError.message);return false;}
+    const active=(jobs||[]).filter(j=>j.processing_status==='processing'&&!isStaleProcessingJob(j));
+    if(active.length){alert('هناك كتاب ما زالت معالجته نشطة. انتظر انتهاءها ثم حاول الحذف مرة أخرى.');return false;}
+    const names=selected.map(b=>'• '+(b.original_filename||b.title)).join('\n');
+    if(askConfirm&&!confirm(`سيتم حذف ${selected.length===1?'الكتاب':'كل الكتب المحددة'} وملفاتها وسجلات المعالجة، مع الاحتفاظ بجميع الأسئلة المستخرجة ومفاتيح إجاباتها وسجلات الطلاب. ستظل مراجع الأسئلة والنصوص المستخرجة محفوظة.\n\n${names}\n\nهل تريد المتابعة؟`))return false;
+    const originalText=button?.textContent;
+    if(button){button.disabled=true;button.textContent='جارٍ الحذف...';}
+    try{
+      const paths=selected.map(b=>b.storage_path).filter(Boolean);
+      for(let i=0;i<paths.length;i+=100){
+        const {error:storageError}=await db.storage.from('medq-books').remove(paths.slice(i,i+100));
+        if(storageError)throw new Error('تعذر حذف ملفات التخزين: '+storageError.message);
+      }
+      const {data:deletedCount,error}=await db.rpc('admin_delete_books_preserve_questions',{p_book_ids:ids});
+      if(error)throw new Error(error.message);
+      if(Number(deletedCount)!==selected.length)console.warn('Deleted book count differs from requested count',deletedCount,selected.length);
+      return true;
+    }catch(error){
+      alert('تعذر إكمال حذف الكتب: '+(error?.message||String(error))+'\nلم يتم حذف الأسئلة المستخرجة.');
+      return false;
+    }finally{
+      if(button){button.disabled=false;button.textContent=originalText||'حذف الملف مع الاحتفاظ بالأسئلة';}
     }
-    if(related.length){
-      const delJobs=await db.from('book_upload_jobs').delete().in('id',related.map(j=>j.id));
-      if(delJobs.error){alert(`تعذر حذف سجل معالجة «${book.original_filename||book.title}»: ${delJobs.error.message}`);return false;}
-    }
-    const delBook=await db.from('books').delete().eq('id',book.id);
-    if(delBook.error){alert(`تعذر حذف سجل الكتاب «${book.original_filename||book.title}»: ${delBook.error.message}`);return false;}
-    return true;
   }
 
   async function initAdmin(){
@@ -263,26 +302,12 @@
     fillAdminSubjectSelects();
     const {data:bookRows}=await db.from('books').select('id,title').order('created_at',{ascending:false});if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(bookRows||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
     await loadUploadedBooks();$('refreshUploadedBooks')?.addEventListener('click',loadUploadedBooks);
-    $('keepLatestBook')?.addEventListener('click',async()=>{
+    $('deleteAllBooks')?.addEventListener('click',async()=>{
+      const button=$('deleteAllBooks');
       const {data:allBooks,error}=await db.from('books').select('id,title,original_filename,storage_path,created_at').order('created_at',{ascending:false});
       if(error){say('adminCatalogMessage',error.message,true);return;}
-      if(!allBooks||allBooks.length<=1){alert('لا توجد كتب قديمة للحذف. سيظل آخر كتاب محفوظًا.');return;}
-      const older=allBooks.slice(1);
-      const {data:allJobs,error:jobsError}=await db.from('book_upload_jobs').select('id,book_id,processing_status').in('book_id',older.map(b=>b.id));
-      if(jobsError){say('adminCatalogMessage',jobsError.message,true);return;}
-      if((allJobs||[]).some(j=>j.processing_status==='processing')){alert('هناك كتاب قديم ما زال قيد المعالجة. انتظر انتهاء المعالجة ثم حاول مرة أخرى.');return;}
-      const names=older.map(b=>'• '+(b.original_filename||b.title)).join('\\n');
-      if(!confirm(`سيتم حذف ${older.length} كتاب/كتب أقدم، مع ملفاتها وسجلات المعالجة فقط. ستظل الأسئلة المستوردة ومفاتيح إجاباتها محفوظة، وسيُبقى على أحدث كتاب فقط:\\n\\n${names}\\n\\nهل تريد المتابعة؟`))return;
-      const button=$('keepLatestBook');button.disabled=true;
-      for(const book of older){
-        const related=(allJobs||[]).filter(j=>String(j.book_id)===String(book.id));
-        const ok=await removeOldBookPreservingQuestions(book,related);
-        if(!ok){alert('توقف الحذف عند أول مشكلة. حدّث قائمة الكتب لمراجعة ما تبقى.');break;}
-      }
-      button.disabled=false;
-      const {data:remainingBooks}=await db.from('books').select('id,title').order('created_at',{ascending:false});
-      if($('manualBookSelect'))$('manualBookSelect').innerHTML='<option value="">بدون كتاب مرتبط</option>'+(remainingBooks||[]).map(b=>`<option value="${b.id}">${esc(b.title)}</option>`).join('');
-      await loadUploadedBooks();await loadAdminStats();
+      if(!allBooks?.length){alert('لا توجد كتب مرفوعة لحذفها.');return;}
+      if(await deleteBooksPreservingQuestions(allBooks,button,true)) await refreshBookAdminViews();
     });
     await setupInvitationAdmin();await loadAdminUsers();$('refreshUsers')?.addEventListener('click',loadAdminUsers);$('usersSearch')?.addEventListener('input',renderAdminUsers);
     const {data:adminUsers}=await db.rpc('admin_list_users');
@@ -365,39 +390,59 @@
     const renderRows=(rootId)=>{const root=$(rootId);if(!root)return;root.innerHTML=rows.length?rows.map(row=>`<div class="performance-row"><b>${esc(row.subject)}</b><div class="track"><i style="width:${Math.max(0,Math.min(100,Number(row.accuracy)||0))}%"></i></div><strong>${esc(row.accuracy)}%</strong></div>`).join(''):'<p class="muted">لا توجد محاولات مسجلة حتى الآن.</p>';};
     renderRows('progressSubjectRows');renderRows('dashboardSubjectProgress');
   }
-  async function loadMistakes(){
-    const {data,error}=await db.rpc('get_my_wrong_questions',{p_subject_id:null});const picker=$('mistakeSubjectPicker'),root=$('mistakeQuestions');if(!picker||!root)return;
-    if(error){root.textContent=error.message;return;}const rows=data||[];const grouped=new Map();rows.forEach(r=>{if(!grouped.has(r.subject_name))grouped.set(r.subject_name,[]);grouped.get(r.subject_name).push(r);});
-    picker.innerHTML=[...grouped.entries()].map(([name,list])=>`<button class="subject-choice" type="button" data-live-subject="${esc(name)}"><b>${esc(name)}</b><span class="mistake-count">${list.length} <small>wrong questions</small></span></button>`).join('');
-    root.innerHTML=rows.length?'<p class="muted">اختر مادة لعرض أخطائك.</p>':'<div class="empty-state"><h3>لا توجد إجابات خاطئة حتى الآن</h3><p>بعد حل الأسئلة ستظهر أخطاؤك هنا.</p></div>';
-    picker.querySelectorAll('[data-live-subject]').forEach(btn=>btn.addEventListener('click',()=>{
-      picker.querySelectorAll('.subject-choice').forEach(x=>x.classList.toggle('selected',x===btn));const list=grouped.get(btn.dataset.liveSubject)||[];
-      root.innerHTML=list.map(q=>`<article class="mistake-item"><div class="mistake-head"><span>${esc(q.subject_name)} · ${esc(q.lecture_title)}</span><span class="wrong-tag">Incorrect</span></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${(q.options||[]).map((option,i)=>{const isWrong=i===Number(q.your_answer),isCorrect=i===Number(q.correct_option);const cls=isWrong?'mistake-option wrong-text':isCorrect?'mistake-option correct-text':'mistake-option';const mark=isWrong?' ✕':isCorrect?' ✓':'';return `<div class="${cls}"><span>${'ABCD'[i]}. ${esc(option)}</span><strong>${mark}</strong></div>`;}).join('')}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer,q.options[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option,q.options[q.correct_option]))}</b></p></div><p>${esc(q.explanation_excerpt||'لا يوجد شرح متاح.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div></article>`).join('');
-      root.querySelectorAll('[data-reference]').forEach(b=>b.addEventListener('click',async()=>{const box=b.nextElementSibling;if(!box.hidden){box.hidden=true;b.textContent='عرض التفسير من الكتاب';return;}if(!box.dataset.loaded){const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:b.dataset.reference});const r=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:r?`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}box.hidden=false;b.textContent='إخفاء المرجع';}));
+  function renderWrongQuestionCard(q) {
+    const options=(q.options||[]).map((option,i)=>{
+      const isWrong=i===Number(q.your_answer),isCorrect=i===Number(q.correct_option);
+      const cls=isWrong?'mistake-option wrong-text':isCorrect?'mistake-option correct-text':'mistake-option';
+      const mark=isWrong?' ✕':isCorrect?' ✓':'';
+      return `<div class="${cls}"><span>${'ABCD'[i]}. ${esc(option)}</span><strong>${mark}</strong></div>`;
+    }).join('');
+    const lectureTitle=isSubjectWidePastLecture({title:q.lecture_title})?'كل أسئلة السنين السابقة للمادة':(q.lecture_title||'درس غير محدد');
+    return `<article class="mistake-item favorite-question-card"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name||'مادة غير محددة')} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer,(q.options||[])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option,(q.options||[])[q.correct_option]))}</b></p></div><p>${esc(q.explanation_excerpt||'لا يوجد شرح متاح.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div></article>`;
+  }
+  function renderFavoriteQuestionCard(q) {
+    const options=(q.options||[]).map((o,i)=>{
+      let cls='favorite-option',mark='';
+      if(q.selected_option!==null&&q.selected_option!==undefined){
+        if(i===Number(q.selected_option)){cls+=q.is_correct?' correct':' incorrect';mark=q.is_correct?' ✓':' ✕';}
+        if(!q.is_correct&&i===Number(q.correct_option)){cls+=' correct';mark=' ✓';}
+      }
+      return `<li class="${cls}"><span>${String.fromCharCode(65+i)}. ${esc(o)}</span><strong>${mark}</strong></li>`;
+    }).join('');
+    return `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(q.question_text)}</h3><button type="button" class="heart-btn is-favorite" data-favorite="${q.question_id}" aria-pressed="true" aria-label="إزالة من المفضلة" title="إزالة من المفضلة"><span>♥</span></button></div><ul class="favorite-options">${options}</ul>${q.selected_option!==null&&q.selected_option!==undefined?`<small class="muted">${q.is_correct?'إجابتك السابقة صحيحة':'إجابتك السابقة غير صحيحة'}</small>`:'<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}`+
+      (q.explanation_excerpt?`<p class="muted">${esc(q.explanation_excerpt)}</p>`:'')+`</article>`;
+  }
+  async function bindBookReferences(root) {
+    root.querySelectorAll('[data-reference]').forEach(b=>b.addEventListener('click',async()=>{
+      const box=b.nextElementSibling;
+      if(!box.hidden){box.hidden=true;b.textContent='عرض التفسير من الكتاب';return;}
+      if(!box.dataset.loaded){const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:b.dataset.reference});const r=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:r?`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}
+      box.hidden=false;b.textContent='إخفاء المرجع';
     }));
+  }
+  async function loadMistakes(){
+    const root=$('mistakeQuestions');if(!root)return;
+    const {data,error}=await db.rpc('get_my_wrong_questions',{p_subject_id:null});
+    if(error){root.textContent=error.message;return;}
+    const rows=data||[];
+    const practiceRows=rows.filter(r=>r.source_type!=='previous_year');
+    const pastRows=rows.filter(r=>r.source_type==='previous_year');
+    $('mistakeCount') && ($('mistakeCount').textContent=`${rows.length} سؤال`);
+    root.innerHTML=renderQuestionTreeSection('المواد',practiceRows,renderWrongQuestionCard)+renderQuestionTreeSection('أسئلة السنين السابقة',pastRows,renderWrongQuestionCard)||'<div class="empty-state"><h3>لا توجد إجابات خاطئة حتى الآن</h3><p>بعد حل الأسئلة ستظهر أخطاؤك هنا.</p></div>';
+    await bindFavoriteButtons(root);
+    await bindBookReferences(root);
   }
   async function loadFavorites(){
     const root=$('favoritesPanel');if(!root)return;
     const {data,error}=await db.rpc('get_my_favorites_review');
     if(error){root.innerHTML=`<p class="form-note">${esc(error.message)}</p>`;return;}
-    if(!(data||[]).length){root.innerHTML='<div class="empty-state"><h3>لم تحفظ أسئلة بعد</h3><p>يمكنك حفظ أي سؤال للمراجعة لاحقًا.</p></div>';return;}
-    root.innerHTML=data.map(q=>{
-      const options=(q.options||[]).map((o,i)=>{
-        let cls='favorite-option',mark='';
-        if(q.selected_option!==null&&q.selected_option!==undefined){
-          if(i===Number(q.selected_option)){cls+=q.is_correct?' correct':' incorrect';mark=q.is_correct?' ✓':' ✕';}
-          if(!q.is_correct&&i===Number(q.correct_option)){cls+=' correct';mark=' ✓';}
-        }
-        return `<li class="${cls}"><span>${String.fromCharCode(65+i)}. ${esc(o)}</span><strong>${mark}</strong></li>`;
-      }).join('');
-      return `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(q.question_text)}</h3><button class="heart-btn" data-remove-favorite="${q.id}" aria-label="Remove favorite">♥</button></div><ul class="favorite-options">${options}</ul>${q.selected_option!==null&&q.selected_option!==undefined?`<small class="muted">${q.is_correct?'إجابتك السابقة صحيحة':'إجابتك السابقة غير صحيحة'}</small>`:'<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}</article>`;
-    }).join('');
-    root.querySelectorAll('[data-remove-favorite]').forEach(b=>b.addEventListener('click',async()=>{
-      const {error}=await db.from('favorites').delete().eq('question_id',b.dataset.removeFavorite);
-      if(!error)b.closest('.favorite-sample').remove();
-    }));
+    const rows=data||[];
+    if(!rows.length){root.innerHTML='<div class="empty-state"><h3>لم تحفظ أسئلة بعد</h3><p>يمكنك حفظ أي سؤال للمراجعة لاحقًا.</p></div>';return;}
+    const practiceRows=rows.filter(q=>q.source_type!=='previous_year');
+    const pastRows=rows.filter(q=>q.source_type==='previous_year');
+    root.innerHTML=renderQuestionTreeSection('المواد',practiceRows,renderFavoriteQuestionCard)+renderQuestionTreeSection('أسئلة السنين السابقة',pastRows,renderFavoriteQuestionCard);
+    await bindFavoriteButtons(root,async()=>{await loadFavorites();});
   }
-
 
   async function loadInvitationCodes(){
     const root=$('invitationCodesList');if(!root)return;
@@ -483,6 +528,8 @@
     try{currentUserIsAdmin=await isAdmin();if(currentUserIsAdmin){const saved=localStorage.getItem('medq-admin-active-semester');activeAdminSemesterId=semesters.find(x=>x.id===saved)?.id||null;}await loadCatalog();fillAdminSubjectSelects();await initAdmin();await initProfile();await loadStats();await loadMistakes();await loadFavorites();}catch(e){console.error('MedQ initialization:',e);const root=$('liveSubjects');if(root)root.innerHTML=`<div class="empty-state"><h3>تعذر تحميل بيانات المنصة</h3><p>${esc(e.message||'تحقق من إعداد Supabase وملف الترقية.')}</p></div>`;}
   }
   $('language')?.addEventListener('change',async e=>{const {data:{user}}=await db.auth.getUser();if(user)await db.from('profiles').update({preferred_language:e.target.value}).eq('id',user.id);});
+  document.querySelector('[data-page="favorites"]')?.addEventListener('click',loadFavorites);
+  document.querySelector('[data-page="mistakes"]')?.addEventListener('click',loadMistakes);
   $('loadSmartReview')?.addEventListener('click',loadSmartReview);
   $('loadPractice')?.addEventListener('click',()=>{if(!$('practiceLecture').value){say('practiceQuestions','اختر الدرس أولًا.',true);return;}if($('redoLesson'))$('redoLesson').disabled=false;loadQuestions('practice',$('practiceLecture').value,'practiceQuestions');});
   $('redoLesson')?.addEventListener('click',async()=>{const lectureId=$('practiceLecture')?.value;if(!lectureId){say('practiceQuestions','اختر الدرس أولًا.',true);return;}if(!confirm('هل تريد مسح إجاباتك المحفوظة وتقدم المراجعة لهذا الدرس فقط؟ لن تتأثر المفضلة أو محاولات الامتحانات.'))return;$('redoLesson').disabled=true;const {data,error}=await db.rpc('reset_my_lesson_progress',{p_lecture_id:Number(lectureId)});$('redoLesson').disabled=false;if(error){say('practiceQuestions',error.message,true);return;}await loadQuestions('practice',lectureId,'practiceQuestions');say('practiceQuestions','تمت إعادة الدرس. يمكنك حل الأسئلة من جديد.');await loadStats();await loadMistakes();});

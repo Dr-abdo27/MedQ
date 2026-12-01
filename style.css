@@ -137,3 +137,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   html[dir="ltr"] body.sidebar-collapsed .sidebar,html[lang="en"] body.sidebar-collapsed .sidebar{transform:translateX(-110%);transition:transform .25s ease}
 }
 @media(max-width:760px){.desktop-sidebar-toggle{display:none}}
+
+
+/* Favorites and wrong answers: expandable subject -> lesson navigation */
+.medq-question-section{margin:8px 0 24px}
+.medq-question-section>h2{font-size:17px;margin:8px 0 14px;color:#173750}
+.medq-tree-group{border:1px solid #e2eaf1;border-radius:12px;background:#fff;margin:10px 0;overflow:hidden}
+.medq-tree-group>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none;padding:14px 16px;font-weight:700;color:#24445f}
+.medq-tree-group>summary::-webkit-details-marker{display:none}
+.medq-tree-group>summary::after{content:'＋';color:#258d87;font-size:17px;margin-inline-start:auto}
+.medq-tree-group[open]>summary::after{content:'−'}
+.medq-tree-group>summary small{font-size:11px;color:#8292a2;font-weight:500;white-space:nowrap}
+.medq-tree-content{padding:0 14px 12px;border-top:1px solid #edf1f5}
+.medq-tree-lesson{margin:10px 0;background:#f9fbfd}
+.medq-tree-lesson>summary{font-size:13px;padding:12px 14px}
+.medq-tree-lesson .medq-tree-content{padding:8px 10px}
+.medq-question-section .favorite-question-card{margin:10px 0;background:#fff}
+.favorite-question-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.favorite-question-head>h3{flex:1;margin:0}
+.heart-btn{display:grid;place-items:center;flex:0 0 36px;cursor:pointer;color:#667789;background:#f2f5f8}
+.heart-btn.is-favorite,.question-tools .favorite-toggle.is-favorite{color:#e32636;background:#fff0f1;border-color:#ffd0d5}
+.heart-btn span,.question-tools .favorite-toggle span{font-size:21px;line-height:1}
+.question-tools .favorite-toggle{min-width:40px;width:40px;padding:7px}
+.mistake-item.favorite-question-card{display:block;direction:ltr;text-align:left}
+.mistake-item .mistake-head{flex:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mistake-item .favorite-question-head{align-items:center}
+.mistake-item .medical-question{margin:12px 0}
+.tool-editor[hidden],[data-note-editor][hidden],[data-report-editor][hidden]{display:none!important}
+.favorite-sample.favorite-question-card{display:block}
