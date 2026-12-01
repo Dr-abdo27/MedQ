@@ -423,8 +423,16 @@
   async function loadStats(){
     const {data,error}=await db.rpc('get_my_learning_stats');if(error){console.warn('Stats:',error.message);return;}const d=data||{};
     [['dashboardAttempts',d.total_attempts||0],['dashboardAccuracy',`${d.accuracy||0}%`],['dashboardMistakes',d.incorrect_answers||0],['dashboardSubjects',subjects.length],['progressAttempts',d.total_attempts||0],['progressCorrect',d.correct_answers||0],['progressWrong',d.incorrect_answers||0],['progressAccuracy',`${d.accuracy||0}%`]].forEach(([id,val])=>{if($(id))$(id).textContent=val;});
-    if($('reviewCount'))$('reviewCount').textContent=String(d.incorrect_answers||0);
-    if($('mistakeCount'))$('mistakeCount').textContent=`${d.incorrect_answers||0} questions`;
+    // The review queue is the currently active wrong-answer list, not the historical attempts count.
+    // Dismissed questions remain in attempts for learning statistics, but must leave this counter.
+    const {data:reviewRows,error:reviewError}=await db.rpc('get_my_wrong_questions',{p_subject_id:null});
+    if(reviewError){
+      console.warn('Review queue count:',reviewError.message);
+    }else{
+      const reviewTotal=Array.isArray(reviewRows)?reviewRows.length:0;
+      if($('reviewCount'))$('reviewCount').textContent=String(reviewTotal);
+      if($('dashboardMistakes'))$('dashboardMistakes').textContent=String(reviewTotal);
+    }
     const rows=d.subjects||[];
     const renderRows=(rootId)=>{const root=$(rootId);if(!root)return;root.innerHTML=rows.length?rows.map(row=>`<div class="performance-row"><b>${esc(row.subject)}</b><div class="track"><i style="width:${Math.max(0,Math.min(100,Number(row.accuracy)||0))}%"></i></div><strong>${esc(row.accuracy)}%</strong></div>`).join(''):'<p class="muted">لا توجد محاولات مسجلة حتى الآن.</p>';};
     renderRows('progressSubjectRows');renderRows('dashboardSubjectProgress');
