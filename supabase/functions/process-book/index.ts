@@ -223,7 +223,7 @@ Deno.serve(async (req) => {
   if (authError || !authData.user) return json({ error: 'Invalid login session.' }, 401);
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: roleRow } = await admin.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle();
+  const { data: roleRow } = await admin.from('user_roles').select('role').eq('user_id', authData.user.id).eq('role', 'admin').maybeSingle();
   if (roleRow?.role !== 'admin') return json({ error: 'Admin permission required.' }, 403);
 
   let jobId: string;
@@ -244,9 +244,27 @@ Deno.serve(async (req) => {
 
     let lectureQuery = admin.from('lectures').select('id,title,subject_id,lecture_order').eq('subject_id', job.subject_id).order('lecture_order');
     if (job.upload_scope === 'single_lesson') lectureQuery = lectureQuery.eq('id', job.lecture_id);
-    const { data: lectures, error: lectureError } = await lectureQuery;
+    const { data: queriedLectures, error: lectureError } = await lectureQuery;
     if (lectureError) throw lectureError;
-    if (!lectures?.length) throw new Error('لا توجد دروس في المادة المختارة. أضف الدروس أولًا ثم ارفع الكتاب.');
+    let lectures = queriedLectures || [];
+    const subjectWidePast = job.source_type === 'previous_year' && job.upload_scope !== 'single_lesson';
+    if (subjectWidePast) {
+      const systemTitle = 'Previous Years — Subject-wide';
+      let { data: systemLecture, error: systemError } = await admin.from('lectures')
+        .select('id,title,subject_id,lecture_order')
+        .eq('subject_id', job.subject_id).eq('title', systemTitle).maybeSingle();
+      if (systemError) throw systemError;
+      if (!systemLecture) {
+        const nextOrder = Math.max(0, ...lectures.map((item: any) => Number(item.lecture_order) || 0)) + 1;
+        const created = await admin.from('lectures')
+          .insert({ subject_id: job.subject_id, title: systemTitle, lecture_order: nextOrder })
+          .select('id,title,subject_id,lecture_order').single();
+        if (created.error || !created.data) throw new Error(`تعذر إنشاء مساحة أسئلة السنوات السابقة للمادة: ${created.error?.message || 'unknown error'}`);
+        systemLecture = created.data;
+      }
+      lectures = [systemLecture];
+    }
+    if (!lectures.length) throw new Error('لا توجد دروس في المادة المختارة. أضف الدروس أولًا ثم ارفع الكتاب.');
 
     const { data: sourceFile, error: downloadError } = await admin.storage.from('medq-books').download(job.file_path);
     if (downloadError || !sourceFile) throw new Error(`تعذر تنزيل الملف من التخزين: ${downloadError?.message || 'unknown error'}`);
@@ -284,6 +302,7 @@ Deno.serve(async (req) => {
       for (const q of eligible) {
         let lecture:any=null;
         if(job.upload_scope==='single_lesson') lecture=allowed.find((l:any)=>String(l.id)===String(job.lecture_id));
+        else if(subjectWidePast) lecture=allowed[0];
         else if(allowed.length===1) lecture=allowed[0];
         else {
           const context=(q.sectionContext+' '+q.excerpt).toLowerCase();
