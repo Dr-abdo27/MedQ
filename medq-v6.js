@@ -186,7 +186,7 @@
     const src=$('examSource').value, sources=src==='both'?['practice','previous_year']:[src];
     const count=Number($('examCount').value),time=$('examTime').value?Number($('examTime').value):null;
     if(!Number.isInteger(count)||count<1){say('examBuilderMessage','اكتب عددًا صحيحًا أكبر من صفر.',true);return;}
-    const {count:available,error:countError}=await db.rpc('count_available_exam_questions',{p_lecture_ids:ids,p_source_types:sources,p_difficulty:$('examDifficulty').value||null});
+    const {data:available,error:countError}=await db.rpc('count_available_exam_questions',{p_lecture_ids:ids,p_source_types:sources,p_difficulty:$('examDifficulty').value||null});
     if(countError){say('examBuilderMessage',countError.message,true);return;}
     if(count>Number(available||0)){say('examBuilderMessage',`العدد المطلوب أكبر من المتاح. عدد الأسئلة المتاحة هو ${available||0}.`,true);return;}
     say('examBuilderMessage','جارٍ تجهيز الامتحان...'); $('startCustomExam').disabled=true;
