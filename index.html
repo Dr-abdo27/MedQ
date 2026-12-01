@@ -34,7 +34,8 @@
 
     <main class="main">
       <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu">☰</button>
+        <button class="mobile-menu" id="mobileMenu" type="button" aria-label="فتح القائمة">☰</button>
+        <button class="desktop-sidebar-toggle" id="desktopSidebarToggle" type="button" aria-label="إخفاء القائمة الجانبية" title="إخفاء/إظهار القائمة">☰</button>
         <div class="breadcrumb"><span data-i18n="workspace">مساحة التعلم</span><b>/</b><strong id="pageTitle" data-i18n="dashboard">الرئيسية</strong></div>
         <div class="top-actions">
           <label class="searchbox"><span>⌕</span><input id="globalSearch" placeholder="ابحث عن سؤال أو مادة..." data-placeholder="searchPlaceholder"></label>
@@ -130,5 +131,16 @@
   <script src="app.js"></script>
   <script src="auth.js"></script>
   <script src="medq-v6.js"></script>
+  <script>
+    (() => {
+      const toggle = document.getElementById("desktopSidebarToggle");
+      if (!toggle) return;
+      toggle.addEventListener("click", () => {
+        const collapsed = document.body.classList.toggle("sidebar-collapsed");
+        toggle.setAttribute("aria-label", collapsed ? "إظهار القائمة الجانبية" : "إخفاء القائمة الجانبية");
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+      });
+    })();
+  </script>
 </body>
 </html>
