@@ -1,1 +1,2 @@
-MedQ 2026-12-01 — mobile login fix + secure admin account deletion
+MedQ — 2026-12-02
+Update: adaptive experimental blue answer-key grouping; optional explanation handling; unnumbered question-boundary fallback.

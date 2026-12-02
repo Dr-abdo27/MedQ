@@ -150,9 +150,9 @@
           const buttons=[...card.querySelectorAll('[data-practice-answer]')];
           buttons.forEach((b,i)=>{b.disabled=true;if(i===Number(saved.correct_option))b.classList.add('is-correct');if(i===Number(saved.selected_option)&&!saved.is_correct)b.classList.add('is-wrong');});
           const feedback=card.querySelector('.live-feedback');feedback.hidden=false;
-          feedback.innerHTML=`<strong>${saved.is_correct?'تمت الإجابة بشكل صحيح سابقًا':'إجابتك السابقة كانت غير صحيحة'}</strong><p>إجابتك: ${'ABCD'[Number(saved.selected_option)]} · الإجابة الصحيحة: ${'ABCD'[Number(saved.correct_option)]}</p><p>${esc(saved.explanation_excerpt||'لا يوجد شرح متاح.')}</p><button type="button" class="reference-toggle" data-reference="${saved.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div><small class="saved-answer-label">تم حفظ إجابتك السابقة</small>`;
+          feedback.innerHTML=`<strong>${saved.is_correct?'تمت الإجابة بشكل صحيح سابقًا':'إجابتك السابقة كانت غير صحيحة'}</strong><p>إجابتك: ${'ABCD'[Number(saved.selected_option)]} · الإجابة الصحيحة: ${'ABCD'[Number(saved.correct_option)]}</p>${saved.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${saved.question_id}">عرض التفسير من الكتاب</button>`:''}<div class="book-reference" hidden></div><small class="saved-answer-label">تم حفظ إجابتك السابقة</small>`;
           const refBtn=feedback.querySelector('[data-reference]');
-          refBtn.addEventListener('click',async()=>{const box=feedback.querySelector('.book-reference');if(!box.hidden){box.hidden=true;refBtn.textContent='عرض التفسير من الكتاب';return;}if(!box.dataset.loaded){refBtn.disabled=true;const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:saved.question_id});const r=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:r?`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد مرجع محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';refBtn.disabled=false;}box.hidden=false;refBtn.textContent='إخفاء المرجع';});
+          if(refBtn)refBtn.addEventListener('click',async()=>{const box=feedback.querySelector('.book-reference');if(!box.hidden){box.hidden=true;refBtn.textContent='عرض التفسير من الكتاب';return;}if(!box.dataset.loaded){refBtn.disabled=true;const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:saved.question_id});const r=Array.isArray(data)?data[0]:data;const explanation=cleanBookExplanation(r?.source_paragraph);if(!error&&!explanation){refBtn.hidden=true;box.dataset.loaded='1';refBtn.disabled=false;return;}box.textContent=error?error.message:`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${explanation}`;box.dataset.loaded='1';refBtn.disabled=false;}box.hidden=false;refBtn.textContent='إخفاء المرجع';});
         });
       }
     }
@@ -169,13 +169,13 @@
     if(error){feedback.textContent=error.message;buttons.forEach(b=>b.disabled=false);return;}
     const result=Array.isArray(data)?data[0]:data;
     buttons.forEach((b,i)=>{if(i===result.correct_option)b.classList.add('is-correct');if(i===selected&&!result.is_correct)b.classList.add('is-wrong');});
-    feedback.innerHTML=`<strong>${result.is_correct?'Correct answer':'Incorrect answer'}</strong><p>Correct answer: ${'ABCD'[result.correct_option]}. ${esc(buttons[result.correct_option]?.textContent.slice(3)||'')}</p><p>${esc(result.explanation_excerpt||'No explanation has been added yet.')}</p><button type="button" class="reference-toggle" data-reference="${questionId}">عرض التفسير من الكتاب · View Book Reference</button><div class="book-reference" hidden></div>`;
+    feedback.innerHTML=`<strong>${result.is_correct?'Correct answer':'Incorrect answer'}</strong><p>Correct answer: ${'ABCD'[result.correct_option]}. ${esc(buttons[result.correct_option]?.textContent.slice(3)||'')}</p>${result.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${questionId}">عرض التفسير من الكتاب · View Book Reference</button>`:''}<div class="book-reference" hidden></div>`;
     const refBtn=feedback.querySelector('[data-reference]');
-    refBtn.addEventListener('click',async()=>{
+    if(refBtn)refBtn.addEventListener('click',async()=>{
       const box=feedback.querySelector('.book-reference');
       if(!box.hidden){box.hidden=true;refBtn.textContent='عرض التفسير من الكتاب · View Book Reference';return;}
-      if(!box.dataset.loaded){refBtn.disabled=true;refBtn.textContent='جارٍ تحميل المرجع...';const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:questionId});refBtn.disabled=false;refBtn.textContent='إخفاء المرجع';if(error){box.textContent=error.message;}else{const r=Array.isArray(data)?data[0]:data;box.textContent=r?`${r.book_title||'Book reference'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ لهذا السؤال.'}`:'لا يوجد مرجع محفوظ.';}box.dataset.loaded='1';}
-      box.hidden=false;refBtn.textContent='إخفاء المرجع';
+      if(!box.dataset.loaded){refBtn.disabled=true;refBtn.textContent='جارٍ تحميل التفسير...';const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:questionId});refBtn.disabled=false;const r=Array.isArray(data)?data[0]:data;const explanation=cleanBookExplanation(r?.source_paragraph);if(!error&&!explanation){refBtn.hidden=true;box.dataset.loaded='1';return;}box.textContent=error?error.message:`${r.book_title||'Book reference'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${explanation}`;box.dataset.loaded='1';}
+      box.hidden=false;refBtn.textContent='إخفاء التفسير';
     });
     await Promise.all([loadStats(),loadMistakes()]);
   }
@@ -213,8 +213,8 @@
     $('examResult').innerHTML=`<div class="exam-result-summary"><strong>${r.accuracy}%</strong><p>النتيجة: ${r.correct_answers} إجابة صحيحة من ${r.total_questions} · ${r.incorrect_answers} إجابة خاطئة</p>${auto?'<p>انتهى الوقت وتم تسليم الامتحان.</p>':''}</div><h3>مراجعة إجابات الامتحان</h3>`;
     const review=await db.rpc('get_custom_exam_review',{p_exam_id:examId});
     if(review.error){$('examResult').innerHTML+=`<p>${esc(review.error.message)}</p>`;return;}
-    $('examResult').innerHTML+=review.data.map((q,i)=>`<article class="live-question-card"><div class="question-meta">QUESTION ${i+1} · ${q.is_correct?'CORRECT':'INCORRECT'}</div><h3>${esc(q.question_text)}</h3><div class="exam-review-options">${(q.options||[]).map((option,j)=>`<div class="exam-review-option ${j===Number(q.correct_option)?'is-correct-review':''} ${q.selected_option!==null&&j===Number(q.selected_option)&&!q.is_correct?'is-wrong-review':''}"><span>${esc(optionLabel(j,option))}</span><strong>${j===Number(q.correct_option)?'✓':q.selected_option!==null&&j===Number(q.selected_option)?'✕':''}</strong></div>`).join('')}</div><p>${esc(q.explanation_excerpt||'لا يوجد شرح مضاف.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب · View Book Reference</button><div class="book-reference" hidden></div></article>`).join('');
-    $('examResult').querySelectorAll('[data-reference]').forEach(btn=>btn.addEventListener('click',async()=>{const box=btn.nextElementSibling;if(!box.hidden){box.hidden=true;btn.textContent='عرض التفسير من الكتاب · View Book Reference';return;}if(!box.dataset.loaded){btn.disabled=true;const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:btn.dataset.reference});btn.disabled=false;const x=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:x?`${x.book_title||'Book reference'}${x.source_page?` · Page ${x.source_page}`:''}\n\n${x.source_paragraph||x.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}box.hidden=false;btn.textContent='إخفاء المرجع';}));
+    $('examResult').innerHTML+=review.data.map((q,i)=>`<article class="live-question-card"><div class="question-meta">QUESTION ${i+1} · ${q.is_correct?'CORRECT':'INCORRECT'}</div><h3>${esc(q.question_text)}</h3><div class="exam-review-options">${(q.options||[]).map((option,j)=>`<div class="exam-review-option ${j===Number(q.correct_option)?'is-correct-review':''} ${q.selected_option!==null&&j===Number(q.selected_option)&&!q.is_correct?'is-wrong-review':''}"><span>${esc(optionLabel(j,option))}</span><strong>${j===Number(q.correct_option)?'✓':q.selected_option!==null&&j===Number(q.selected_option)?'✕':''}</strong></div>`).join('')}</div>${q.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب · View Book Reference</button>`:''}<div class="book-reference" hidden></div></article>`).join('');
+    $('examResult').querySelectorAll('[data-reference]').forEach(btn=>btn.addEventListener('click',async()=>{const box=btn.nextElementSibling;if(!box.hidden){box.hidden=true;btn.textContent='عرض التفسير من الكتاب · View Book Reference';return;}if(!box.dataset.loaded){btn.disabled=true;const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:btn.dataset.reference});btn.disabled=false;const x=Array.isArray(data)?data[0]:data;const explanation=cleanBookExplanation(x?.source_paragraph);if(!error&&!explanation){btn.hidden=true;box.dataset.loaded='1';return;}box.textContent=error?error.message:`${x.book_title||'Book reference'}${x.source_page?` · Page ${x.source_page}`:''}\n\n${explanation}`;box.dataset.loaded='1';}box.hidden=false;btn.textContent='إخفاء المرجع';}));
     $('submitCustomExam').hidden=true;$('examRunnerSub').textContent='تم تسليم الامتحان. يمكنك مراجعة إجاباتك أدناه.';
     await Promise.all([loadStats(),loadMistakes(),loadExamHistory()]);
   }
@@ -232,7 +232,7 @@
       const {data,error}=await db.rpc('get_custom_exam_review',{p_exam_id:id});
       if(error){panel.innerHTML=`<p class="form-note">${esc(error.message)}</p>`;return;}
       const exam=rows.find(x=>String(x.exam_id)===String(id));
-      panel.innerHTML=`<div class="panel-heading"><h3>نتيجة ${esc(btn.closest('.exam-history-row').querySelector('.exam-history-info strong').textContent)}</h3><button type="button" class="text-button" id="closeExamHistoryReview">إغلاق</button></div>${(data||[]).map((q,j)=>`<article class="live-question-card"><div class="question-meta">QUESTION ${j+1} · ${q.is_correct?'CORRECT':'INCORRECT'}</div><h3>${esc(q.question_text)}</h3><div class="exam-review-options">${(q.options||[]).map((option,k)=>`<div class="exam-review-option ${k===Number(q.correct_option)?'is-correct-review':''} ${q.selected_option!==null&&k===Number(q.selected_option)&&!q.is_correct?'is-wrong-review':''}"><span>${esc(optionLabel(k,option))}</span><strong>${k===Number(q.correct_option)?'✓':q.selected_option!==null&&k===Number(q.selected_option)?'✕':''}</strong></div>`).join('')}</div><p>${esc(q.explanation_excerpt||'لا يوجد شرح مضاف.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div></article>`).join('')}`;
+      panel.innerHTML=`<div class="panel-heading"><h3>نتيجة ${esc(btn.closest('.exam-history-row').querySelector('.exam-history-info strong').textContent)}</h3><button type="button" class="text-button" id="closeExamHistoryReview">إغلاق</button></div>${(data||[]).map((q,j)=>`<article class="live-question-card"><div class="question-meta">QUESTION ${j+1} · ${q.is_correct?'CORRECT':'INCORRECT'}</div><h3>${esc(q.question_text)}</h3><div class="exam-review-options">${(q.options||[]).map((option,k)=>`<div class="exam-review-option ${k===Number(q.correct_option)?'is-correct-review':''} ${q.selected_option!==null&&k===Number(q.selected_option)&&!q.is_correct?'is-wrong-review':''}"><span>${esc(optionLabel(k,option))}</span><strong>${k===Number(q.correct_option)?'✓':q.selected_option!==null&&k===Number(q.selected_option)?'✕':''}</strong></div>`).join('')}</div>${q.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button>`:''}<div class="book-reference" hidden></div></article>`).join('')}`;
       $('closeExamHistoryReview')?.addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
       await bindBookReferences(panel);
       panel.scrollIntoView({behavior:'smooth',block:'start'});
@@ -353,33 +353,85 @@
     if($('adminStudentSelect'))$('adminStudentSelect').innerHTML='<option value="">اختر الطالب</option>'+(adminUsers||[]).filter(x=>x.role!=='admin').map(x=>`<option value="${x.user_id}">${esc(x.full_name||'Student')} · ${esc(semesters.find(s=>s.id===x.semester_id)?.name||'بدون سمستر')}</option>`).join('');
     $('assignStudentSemester')?.addEventListener('click',async()=>{const id=$('adminStudentSelect').value,semester_id=$('adminStudentSemester').value;if(!id){say('adminStudentMessage','اختر الطالب.',true);return;}const {error}=await db.rpc('admin_assign_student_semester',{p_user_id:id,p_semester_id:semester_id});say('adminStudentMessage',error?error.message:'تم تحديث سمستر الطالب.',!!error);});
     $('assignSubjectSemester')?.addEventListener('click',async()=>{const subjectId=$('adminSubjectSelect').value,semester_id=$('adminSemester').value;if(!subjectId){say('adminCatalogMessage','اختر المادة أولًا.',true);return;}const {error}=await db.from('subjects').update({semester_id}).eq('id',subjectId);if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تم إسناد المادة للسمستر.');await loadCatalog();fillAdminSubjectSelects();});
-    $('createSubject')?.addEventListener('click',async()=>{const name=$('adminSubjectName').value.trim(),description=$('adminSubjectDescription').value.trim(),semester_id=$('adminSemester').value;if(!name){say('adminCatalogMessage','اكتب اسم المادة.',true);return;}const {error}=await db.from('subjects').insert({name,description,semester_id});if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تمت إضافة المادة.');$('adminSubjectName').value='';await loadCatalog();fillAdminSubjectSelects();});
-    $('createLesson')?.addEventListener('click',async()=>{const subject_id=$('adminSubjectSelect').value,title=$('adminLessonTitle').value.trim();if(!subject_id||!title){say('adminCatalogMessage','اختر المادة واكتب اسم الدرس.',true);return;}const chosenSubject=subjects.find(x=>String(x.id)===String(subject_id));if(activeAdminSemesterId&&String(chosenSubject?.semester_id)!==String(activeAdminSemesterId)){say('adminCatalogMessage','اختر مادة تابعة للسمستر النشط من أعلى الموقع.',true);return;}const next=lectures.filter(x=>String(x.subject_id)===String(subject_id)).reduce((m,x)=>Math.max(m,x.lecture_order||0),0)+1;const {error}=await db.from('lectures').insert({subject_id,title,lecture_order:next});if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تمت إضافة الدرس.');$('adminLessonTitle').value='';await loadCatalog();fillAdminSubjectSelects();});
-    $('uploadBookButton')?.addEventListener('click',async()=>{
-      const file=$('bookUpload').files[0],subjectId=$('bookSubject').value,scope=$('bookSource').value==='previous_year'?'whole_book':$('bookScope').value,lectureId=$('bookLesson').value,publicationMode=$('bookPublicationMode')?.value==='auto'?'auto':'review';
-      const fileExtension=String(file?.name||'').split('.').pop().toLowerCase();
-      const supportedFile=fileExtension==='pdf'||fileExtension==='docx';
-      if(!file||!subjectId){say('uploadName','اختر المادة وملف PDF أو DOCX.',true);return;}
-      if(!supportedFile){say('uploadName',fileExtension==='doc'?'صيغة DOC القديمة غير مدعومة مباشرة. احفظ الملف بصيغة DOCX ثم ارفعه.':'نوع الملف غير مدعوم. اختر PDF نصيًا أو DOCX.',true);return;}
-      if(file.size>20*1024*1024){say('uploadName','الحد الأقصى لحجم الملف 20MB.',true);return;}if($('bookSource').value!=='previous_year'&&scope==='single_lesson'&&!lectureId){say('uploadName','اختر الدرس الذي يخصه الملف.',true);return;}
-      const contentType=fileExtension==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      const subject=subjects.find(x=>String(x.id)===String(subjectId));const semester_id=subject?.semester_id;if(!semester_id){say('uploadName','المادة غير مرتبطة بسمستر.',true);return;}
-      $('uploadBookButton').disabled=true;say('uploadName',`1/3 جارٍ رفع ملف ${fileExtension.toUpperCase()}...`);
-      const {data:{user}}=await db.auth.getUser();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${user.id}/${Date.now()}-${safe}`;
-      const uploaded=await db.storage.from('medq-books').upload(path,file,{contentType,upsert:false});
-      if(uploaded.error){say('uploadName',uploaded.error.message,true);$('uploadBookButton').disabled=false;return;}
-      const book=await db.from('books').insert({title:file.name,original_filename:file.name,storage_path:path,uploaded_by:user.id,semester_id,subject_id:subjectId,upload_scope:scope,source_type:$('bookSource').value,target_questions_per_lesson:Number($('bookTargetCount').value)}).select('id').single();
-      if(book.error){await db.storage.from('medq-books').remove([path]);say('uploadName',book.error.message,true);$('uploadBookButton').disabled=false;return;}
-      const job=await db.from('book_upload_jobs').insert({semester_id,subject_id:subjectId,lecture_id:scope==='single_lesson'?lectureId:null,book_id:book.data.id,file_path:path,uploaded_by:user.id,processing_status:'uploaded',upload_scope:scope,source_type:$('bookSource').value,target_question_count:Number($('bookTargetCount').value),import_mode:'extract',publication_mode:publicationMode}).select('id').single();
-      if(job.error){say('uploadName',`تم رفع الكتاب لكن تعذر إنشاء طلب المعالجة: ${job.error.message}`,true);$('uploadBookButton').disabled=false;return;}
-      say('uploadName','2/3 تم الرفع. جارٍ قراءة الملف واستخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...');
-      const processed=await db.functions.invoke('process-book',{body:{job_id:job.data.id}});
-      $('uploadBookButton').disabled=false;
-      if(processed.error){say('uploadName',`فشلت المعالجة: ${processed.data?.error||processed.error.message}. افتح سجل طلب المعالجة في لوحة Supabase لمعرفة التفاصيل.`,true);return;}
-      const result=processed.data||{};
-      say('uploadName',`3/3 اكتملت المعالجة: تمت إضافة ${result.generated_count||0} سؤالًا جديدًا ${publicationMode==='auto'?'ونُشرت الأسئلة المكتملة تلقائيًا':'إلى قائمة انتظار المراجعة'}، وتم تجاوز ${result.duplicate_count||0} سؤال مكرر. ${publicationMode==='auto'?'الأسئلة الناقصة أو التي لم يُعثر على إجابة صحيحة لها لم تُنشر.':'لن تظهر الأسئلة للطلاب قبل اعتمادها.'}${result.warnings?.length?' توجد ملاحظات على بعض الأسئلة؛ راجع سجل المعالجة.':''}`);
-      $('bookUpload').value='';await loadCatalog();fillAdminSubjectSelects();await loadUploadedBooks();await loadAdminStats();
-    });
+    const createSubjectButton=$('createSubject');
+    if(createSubjectButton&&!createSubjectButton.dataset.medqBound){
+      createSubjectButton.dataset.medqBound='1';
+      createSubjectButton.addEventListener('click',async()=>{
+        if(createSubjectButton.dataset.busy==='1')return;
+        const name=$('adminSubjectName').value.trim(),description=$('adminSubjectDescription').value.trim(),semester_id=$('adminSemester').value;
+        if(!name){say('adminCatalogMessage','اكتب اسم المادة.',true);return;}
+        createSubjectButton.dataset.busy='1';createSubjectButton.disabled=true;
+        try{
+          const {error}=await db.from('subjects').insert({name,description,semester_id});
+          if(error){say('adminCatalogMessage',error.message,true);return;}
+          say('adminCatalogMessage','تمت إضافة المادة.');$('adminSubjectName').value='';
+          await loadCatalog();fillAdminSubjectSelects();
+        }catch(error){say('adminCatalogMessage',error?.message||'حدث خطأ أثناء إضافة المادة.',true);}
+        finally{createSubjectButton.dataset.busy='0';createSubjectButton.disabled=false;}
+      });
+    }
+    const createLessonButton=$('createLesson');
+    if(createLessonButton&&!createLessonButton.dataset.medqBound){
+      createLessonButton.dataset.medqBound='1';
+      createLessonButton.addEventListener('click',async()=>{
+        if(createLessonButton.dataset.busy==='1')return;
+        const subject_id=$('adminSubjectSelect').value,title=$('adminLessonTitle').value.trim();
+        if(!subject_id||!title){say('adminCatalogMessage','اختر المادة واكتب اسم الدرس.',true);return;}
+        const chosenSubject=subjects.find(x=>String(x.id)===String(subject_id));
+        if(activeAdminSemesterId&&String(chosenSubject?.semester_id)!==String(activeAdminSemesterId)){say('adminCatalogMessage','اختر مادة تابعة للسمستر النشط من أعلى الموقع.',true);return;}
+        const next=lectures.filter(x=>String(x.subject_id)===String(subject_id)).reduce((m,x)=>Math.max(m,x.lecture_order||0),0)+1;
+        createLessonButton.dataset.busy='1';createLessonButton.disabled=true;
+        try{
+          const {error}=await db.from('lectures').insert({subject_id,title,lecture_order:next});
+          if(error){say('adminCatalogMessage',error.message,true);return;}
+          say('adminCatalogMessage','تمت إضافة الدرس.');$('adminLessonTitle').value='';
+          await loadCatalog();fillAdminSubjectSelects();
+        }catch(error){say('adminCatalogMessage',error?.message||'حدث خطأ أثناء إضافة الدرس.',true);}
+        finally{createLessonButton.dataset.busy='0';createLessonButton.disabled=false;}
+      });
+    }
+    const uploadBookButton=$('uploadBookButton');
+    if(uploadBookButton&&!uploadBookButton.dataset.medqBound){
+      uploadBookButton.dataset.medqBound='1';
+      uploadBookButton.addEventListener('click',async()=>{
+        if(uploadBookButton.dataset.busy==='1')return;
+        const file=$('bookUpload').files[0],subjectId=$('bookSubject').value,scope=$('bookSource').value==='previous_year'?'whole_book':$('bookScope').value,lectureId=$('bookLesson').value,publicationMode=$('bookPublicationMode')?.value==='auto'?'auto':'review';
+        const fileExtension=String(file?.name||'').split('.').pop().toLowerCase();
+        const supportedFile=fileExtension==='pdf'||fileExtension==='docx';
+        if(!file||!subjectId){say('uploadName','اختر المادة وملف PDF أو DOCX.',true);return;}
+        if(!supportedFile){say('uploadName',fileExtension==='doc'?'صيغة DOC القديمة غير مدعومة مباشرة. احفظ الملف بصيغة DOCX ثم ارفعه.':'نوع الملف غير مدعوم. اختر PDF نصيًا أو DOCX.',true);return;}
+        if(file.size>20*1024*1024){say('uploadName','الحد الأقصى لحجم الملف 20MB.',true);return;}
+        if($('bookSource').value!=='previous_year'&&scope==='single_lesson'&&!lectureId){say('uploadName','اختر الدرس الذي يخصه الملف.',true);return;}
+        const contentType=fileExtension==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        const subject=subjects.find(x=>String(x.id)===String(subjectId));const semester_id=subject?.semester_id;
+        if(!semester_id){say('uploadName','المادة غير مرتبطة بسمستر.',true);return;}
+        uploadBookButton.dataset.busy='1';uploadBookButton.disabled=true;
+        try{
+          say('uploadName',`1/3 جارٍ فحص الملف ومفتاح الإجابات محليًا دون ذكاء اصطناعي...`);
+          let visualAnswerKey={};
+          if(fileExtension==='pdf'&&window.MedQAnswerKeyReader){
+            try{const visual=await window.MedQAnswerKeyReader.detect(file);visualAnswerKey=visual.answers||{};if(visual.message)say('uploadName',visual.message);}
+            catch(readerError){console.warn('Visual answer-key reader:',readerError);say('uploadName','تعذر قراءة الدوائر بصريًا؛ ستتم محاولة قراءة مفتاح الإجابات النصي.');}
+          }
+          const {data:{user}}=await db.auth.getUser();
+          if(!user)throw new Error('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.');
+          const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${user.id}/${Date.now()}-${safe}`;
+          const uploaded=await db.storage.from('medq-books').upload(path,file,{contentType,upsert:false});
+          if(uploaded.error)throw uploaded.error;
+          const book=await db.from('books').insert({title:file.name,original_filename:file.name,storage_path:path,uploaded_by:user.id,semester_id,subject_id:subjectId,upload_scope:scope,source_type:$('bookSource').value,target_questions_per_lesson:Number($('bookTargetCount').value)}).select('id').single();
+          if(book.error){await db.storage.from('medq-books').remove([path]);throw book.error;}
+          const job=await db.from('book_upload_jobs').insert({semester_id,subject_id:subjectId,lecture_id:scope==='single_lesson'?lectureId:null,book_id:book.data.id,file_path:path,uploaded_by:user.id,processing_status:'uploaded',upload_scope:scope,source_type:$('bookSource').value,target_question_count:Number($('bookTargetCount').value),import_mode:'extract',publication_mode:publicationMode}).select('id').single();
+          if(job.error)throw job.error;
+          say('uploadName','2/3 تم الرفع. جارٍ قراءة الملف واستخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...');
+          const processed=await db.functions.invoke('process-book',{body:{job_id:job.data.id,visual_answer_key:visualAnswerKey}});
+          if(processed.error)throw new Error(`فشلت المعالجة: ${processed.data?.error||processed.error.message}. راجع سجل طلب المعالجة.`);
+          const result=processed.data||{};
+          say('uploadName',`3/3 اكتملت المعالجة: تمت إضافة ${result.generated_count||0} سؤالًا جديدًا ${publicationMode==='auto'?'ونُشرت الأسئلة المكتملة تلقائيًا':'إلى قائمة انتظار المراجعة'}، وتم تجاوز ${result.duplicate_count||0} سؤال مكرر. ${publicationMode==='auto'?'الأسئلة التي ينقصها السؤال أو الاختيارات أو الإجابة الصحيحة لم تُنشر.':'لن تظهر الأسئلة للطلاب قبل اعتمادها.'}${result.warnings?.length?' توجد ملاحظات على بعض الأسئلة؛ راجع سجل المعالجة.':''}`);
+          $('bookUpload').value='';await loadCatalog();fillAdminSubjectSelects();await loadUploadedBooks();await loadAdminStats();
+        }catch(error){say('uploadName',error?.message||'حدث خطأ أثناء رفع ومعالجة الملف.',true);}
+        finally{uploadBookButton.dataset.busy='0';uploadBookButton.disabled=false;}
+      });
+    }
     $('saveManualQuestion')?.addEventListener('click',async()=>{const lecture_id=$('manualQuestionLesson').value,question_text=$('manualQuestionText').value.trim(),options=[0,1,2,3].map(i=>$(`manualOption${i}`).value.trim()),correct_option=Number($('manualCorrect').value),explanation_excerpt=$('manualExplanation').value.trim(),source_paragraph=$('manualBookExcerpt').value.trim(),source_page=$('manualSourcePage').value?Number($('manualSourcePage').value):null;if(!lecture_id||!question_text||options.some(x=>!x)){say('manualQuestionMessage','اختر الدرس واكتب السؤال والاختيارات الأربعة.',true);return;}const {data:{user}}=await db.auth.getUser();const inserted=await db.from('questions').insert({lecture_id,question_text,options,explanation_excerpt,source_excerpt:source_paragraph||null,source_page,book_id:$('manualBookSelect').value||null,source_type:$('manualQuestionSource').value,difficulty:$('manualQuestionDifficulty').value,status:'pending',review_status:'pending',created_by:user.id}).select('id').single();if(inserted.error){say('manualQuestionMessage',inserted.error.message,true);return;}const key=await db.from('question_keys').insert({question_id:inserted.data.id,correct_option:'ABCD'[correct_option],explanation:explanation_excerpt||null});if(key.error){await db.from('questions').delete().eq('id',inserted.data.id);say('manualQuestionMessage',key.error.message,true);return;}say('manualQuestionMessage','تم حفظ السؤال في قائمة المراجعة، ولن يظهر للطلاب قبل اعتماده.');['manualQuestionText','manualOption0','manualOption1','manualOption2','manualOption3','manualExplanation','manualBookExcerpt','manualSourcePage'].forEach(id=>$(id).value='');});
     $('loadCoverage')?.addEventListener('click',loadCoverage);
     $('loadQuestionReports')?.addEventListener('click',loadQuestionReports);
@@ -445,7 +497,7 @@
       return `<div class="${cls}"><span>${'ABCD'[i]}. ${esc(option)}</span><strong>${mark}</strong></div>`;
     }).join('');
     const lectureTitle=isSubjectWidePastLecture({title:q.lecture_title})?'كل أسئلة السنين السابقة للمادة':(q.lecture_title||'درس غير محدد');
-    return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name||'مادة غير محددة')} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer,(q.options||[])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option,(q.options||[])[q.correct_option]))}</b></p></div><p>${esc(q.explanation_excerpt||'لا يوجد شرح متاح.')}</p><button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div></article>`;
+    return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name||'مادة غير محددة')} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer,(q.options||[])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option,(q.options||[])[q.correct_option]))}</b></p></div>${q.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button>`:''}<div class="book-reference" hidden></div></article>`;
   }
   function renderFavoriteQuestionCard(q) {
     const options=(q.options||[]).map((o,i)=>{
@@ -457,14 +509,23 @@
       return `<li class="${cls}"><span>${String.fromCharCode(65+i)}. ${esc(o)}</span><strong>${mark}</strong></li>`;
     }).join('');
     return `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(q.question_text)}</h3><button type="button" class="heart-btn is-favorite" data-favorite="${q.question_id}" aria-pressed="true" aria-label="إزالة من المفضلة" title="إزالة من المفضلة"><span>♥</span></button></div><ul class="favorite-options">${options}</ul>${q.selected_option!==null&&q.selected_option!==undefined?`<small class="muted">${q.is_correct?'إجابتك السابقة صحيحة':'إجابتك السابقة غير صحيحة'}</small>`:'<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}`+
-      (q.explanation_excerpt?`<p class="muted">${esc(q.explanation_excerpt)}</p>`:'')+`</article>`;
+      (q.explanation_excerpt?`<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div>`:'')+`</article>`;
+  }
+  function cleanBookExplanation(raw) {
+    const text=String(raw||'').trim();
+    if(!text)return '';
+    const explicit=text.match(/(?:explanation|rationale|answer\s+explanation|التفسير|الشرح)\s*[:\-]\s*([\s\S]+)/i);
+    if(explicit?.[1]?.trim())return explicit[1].trim();
+    const optionMarkers=(text.match(/(?:^|\s)(?:\([a-d]\)|[a-d][).:\-])\s+/gi)||[]).length;
+    if(optionMarkers>=3)return '';
+    return text;
   }
   async function bindBookReferences(root) {
     root.querySelectorAll('[data-reference]').forEach(b=>b.addEventListener('click',async()=>{
       const box=b.nextElementSibling;
       if(!box.hidden){box.hidden=true;b.textContent='عرض التفسير من الكتاب';return;}
-      if(!box.dataset.loaded){const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:b.dataset.reference});const r=Array.isArray(data)?data[0]:data;box.textContent=error?error.message:r?`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${r.source_paragraph||r.source_reference||'لا يوجد نص مرجعي محفوظ.'}`:'لا يوجد مرجع محفوظ.';box.dataset.loaded='1';}
-      box.hidden=false;b.textContent='إخفاء المرجع';
+      if(!box.dataset.loaded){const {data,error}=await db.rpc('get_question_book_reference',{p_question_id:b.dataset.reference});const r=Array.isArray(data)?data[0]:data;const explanation=cleanBookExplanation(r?.source_paragraph);if(!error&&!explanation){b.hidden=true;box.dataset.loaded='1';return;}box.textContent=error?error.message:`${r.book_title||'Book'}${r.source_page?` · Page ${r.source_page}`:''}\n\n${explanation}`;box.dataset.loaded='1';}
+      box.hidden=false;b.textContent='إخفاء التفسير';
     }));
   }
   async function loadMistakes(){
