@@ -1,2 +1,2 @@
 MedQ — 2026-12-02
-Update: adaptive experimental blue answer-key grouping; optional explanation handling; unnumbered question-boundary fallback.
+Update: adaptive outline-based blue answer-key reader; independent question import; partial-option review queue; Arabic-safe duplicate detection; admin completion workflow; cache version v5.

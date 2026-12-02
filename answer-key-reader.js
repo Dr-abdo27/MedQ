@@ -1,97 +1,230 @@
-/* Local, non-AI blue-bubble answer-key reader.
- * Supports the five-panel (5 questions per panel, A-D columns) answer grid used
- * by the supplied MedQs PDF. If the geometry is not unambiguous it returns no
- * visual answers; the text answer-key parser remains the fallback.
+/* Local, non-AI answer-key reader.
+ * Finds both empty and blue-filled answer bubbles from their circular outlines.
+ * It does not assume a fixed number of tables or rows. Ambiguous rows fail closed.
  */
 (function () {
   'use strict';
   const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   let pdfPromise;
+
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (!pdfPromise) pdfPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = PDFJS_URL;
-      script.onload = () => { if (!window.pdfjsLib) reject(new Error('تعذر تحميل قارئ PDF المحلي.')); else { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; resolve(window.pdfjsLib); } };
+      script.onload = () => {
+        if (!window.pdfjsLib) reject(new Error('تعذر تحميل قارئ PDF.'));
+        else {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        }
+      };
       script.onerror = () => reject(new Error('تعذر تحميل مكتبة قراءة PDF. تحقق من الاتصال بالإنترنت.'));
       document.head.appendChild(script);
     });
     return pdfPromise;
   }
-  function components(imageData, width, height) {
+
+  function isBlue(r, g, b) {
+    return b > 125 && g > 75 && b > r * 1.35 && g > r * 1.15 && b - g < 105;
+  }
+
+  function blueComponents(imageData, width, height) {
     const d = imageData.data, seen = new Uint8Array(width * height), found = [];
-    const isBlue = (i) => { const r=d[i],g=d[i+1],b=d[i+2]; return b>125 && g>75 && b>r*1.35 && g>r*1.15 && b-g<105; };
-    for (let y=0;y<height;y++) for(let x=0;x<width;x++) {
-      const start=y*width+x, pi=start*4;
-      if(seen[start] || !isBlue(pi)) continue;
-      const stack=[start]; seen[start]=1; let minX=x,maxX=x,minY=y,maxY=y,count=0,sumX=0,sumY=0;
-      while(stack.length){const p=stack.pop(),cx=p%width,cy=(p/width)|0;count++;sumX+=cx;sumY+=cy;minX=Math.min(minX,cx);maxX=Math.max(maxX,cx);minY=Math.min(minY,cy);maxY=Math.max(maxY,cy);
-        for(let yy=Math.max(0,cy-1);yy<=Math.min(height-1,cy+1);yy++)for(let xx=Math.max(0,cx-1);xx<=Math.min(width-1,cx+1);xx++){const q=yy*width+xx;if(!seen[q]&&isBlue(q*4)){seen[q]=1;stack.push(q);}}
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const start = y * width + x, pi = start * 4;
+      if (seen[start] || !isBlue(d[pi], d[pi + 1], d[pi + 2])) continue;
+      const stack = [start]; seen[start] = 1;
+      let minX = x, maxX = x, minY = y, maxY = y, count = 0, sumX = 0, sumY = 0;
+      while (stack.length) {
+        const p = stack.pop(), cx = p % width, cy = (p / width) | 0;
+        count++; sumX += cx; sumY += cy;
+        minX = Math.min(minX, cx); maxX = Math.max(maxX, cx); minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+        for (let yy = Math.max(0, cy - 1); yy <= Math.min(height - 1, cy + 1); yy++) {
+          for (let xx = Math.max(0, cx - 1); xx <= Math.min(width - 1, cx + 1); xx++) {
+            const q = yy * width + xx;
+            if (!seen[q] && isBlue(d[q * 4], d[q * 4 + 1], d[q * 4 + 2])) { seen[q] = 1; stack.push(q); }
+          }
+        }
       }
-      const w=maxX-minX+1,h=maxY-minY+1;
-      if(count>500 && w>22 && h>22 && w/h>.72 && w/h<1.35) found.push({x:sumX/count/width,y:sumY/count/height,area:count,w:w/width,h:h/height});
+      const bw = maxX - minX + 1, bh = maxY - minY + 1;
+      if (count > 500 && bw > 22 && bh > 22 && bw / bh > .72 && bw / bh < 1.35) {
+        found.push({ x: sumX / count, y: sumY / count, area: count });
+      }
     }
     return found;
   }
-  async function detect(file) {
-    const lib=await loadPdfJs();
-    const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),useWorkerFetch:false,isEvalSupported:false}).promise;
-    let candidates=[];
-    for(let n=1;n<=pdf.numPages;n++){
-      const page=await pdf.getPage(n), viewport=page.getViewport({scale:1.8});
-      const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      await page.render({canvasContext:ctx,viewport}).promise;
-      const marks=components(ctx.getImageData(0,0,canvas.width,canvas.height),canvas.width,canvas.height);
-      if(marks.length>=20) candidates.push({page:n,marks});
-      canvas.width=canvas.height=1;
-    }
-    if(!candidates.length) return {answers:{},message:'لم يتم العثور على صفحة مفتاح دوائر زرقاء واضحة؛ سيُستخدم مفتاح الإجابات النصي إن وُجد.'};
-    candidates.sort((a,b)=>b.marks.length-a.marks.length);
-    const {page,marks}=candidates[0];
 
-    // Discover answer panels from the horizontal gaps between groups of four bubbles.
-    // No fixed panel count or fixed row count is assumed. Ambiguous geometry fails closed.
-    const xs=marks.map(m=>m.x).sort((a,b)=>a-b);
-    const unique=[];
-    for(const x of xs){const last=unique[unique.length-1];if(last&&Math.abs(x-last.mean)<.009){last.values.push(x);last.mean=last.values.reduce((a,b)=>a+b,0)/last.values.length;}else unique.push({mean:x,values:[x]});}
-    if(unique.length<4)return {answers:{},message:'عدد مواضع الدوائر غير كافٍ لتحديد أعمدة الاختيارات الأربعة بثقة.'};
-    const gaps=unique.slice(1).map((v,i)=>v.mean-unique[i].mean);
-    const sortedGaps=[...gaps].sort((a,b)=>a-b);
-    const within=sortedGaps[Math.floor((sortedGaps.length-1)*.65)]||.04;
-    const splitAt=Math.max(.075,within*1.8);
-    const xGroups=[];let current=[unique[0]];
-    for(let i=1;i<unique.length;i++){if(unique[i].mean-unique[i-1].mean>splitAt){xGroups.push(current);current=[];}current.push(unique[i]);}xGroups.push(current);
+  function isDarkOutline(r, g, b) {
+    // Covers the maroon/black outlines used by common printed answer sheets.
+    return (r < 180 && g < 155 && b < 180 && r - g > 5) || (r < 105 && g < 105 && b < 105);
+  }
 
-    const panels=[];
-    for(const group of xGroups){
-      const gx0=group[0].mean-.025,gx1=group[group.length-1].mean+.025;
-      const panelMarks=marks.filter(m=>m.x>=gx0&&m.x<=gx1);
-      if(!panelMarks.length)continue;
-      // Four answer columns must be represented by four separated bubble-center clusters.
-      const centers=group.map(g=>g.mean);
-      if(centers.length!==4)return {answers:{},message:'تعذر تحديد أعمدة A-D في أحد الجداول الأربعة بوضوح؛ لم نخمن الإجابات.'};
-      const ys=panelMarks.map(m=>m.y).sort((a,b)=>a-b),rows=[];
-      for(const y of ys){const last=rows[rows.length-1];if(last&&Math.abs(y-last.mean)<.012){last.values.push(y);last.mean=last.values.reduce((a,b)=>a+b,0)/last.values.length;}else rows.push({mean:y,values:[y]});}
-      if(rows.length<1)continue;
-      panels.push({x:centers.reduce((a,b)=>a+b,0)/4,y:rows[0].mean,centers,rows,marks:panelMarks});
+  function median(values) {
+    if (!values.length) return 0;
+    const a = [...values].sort((x, y) => x - y);
+    return a[Math.floor(a.length / 2)];
+  }
+
+  function clusterValues(values, tolerance) {
+    const groups = [];
+    for (const value of [...values].sort((a, b) => a - b)) {
+      const last = groups[groups.length - 1];
+      if (!last || value - last.values[last.values.length - 1] > tolerance) groups.push({ values: [value] });
+      else last.values.push(value);
     }
-    if(!panels.length)return {answers:{},message:'لم يتم اكتشاف جداول إجابات واضحة.'};
-    // Panels on the same horizontal band are read left-to-right; bands top-to-bottom.
-    panels.sort((a,b)=>Math.abs(a.y-b.y)>.035?a.y-b.y:a.x-b.x);
-    const answers={};let questionNumber=1;
-    for(const panel of panels){
-      for(const row of panel.rows){
-        const rowMarks=panel.marks.filter(m=>Math.abs(m.y-row.mean)<.012);
-        if(rowMarks.length!==1)return {answers:{},message:'يوجد صف به أكثر من دائرة زرقاء أو لا توجد علامة وحيدة؛ لم نخمن الإجابة.'};
-        const mark=rowMarks[0];
-        const distances=panel.centers.map((x,j)=>({j,dist:Math.abs(mark.x-x)})).sort((a,b)=>a.dist-b.dist);
-        if(!distances[0]||distances[0].dist>.018||(distances[1]&&distances[1].dist-distances[0].dist<.012))return {answers:{},message:'موضع إحدى الدوائر لا يطابق أعمدة A-D بوضوح؛ لم نخمن الإجابة.'};
-        answers[String(questionNumber++)]='ABCD'[distances[0].j];
+    return groups.map(g => g.values.reduce((a, b) => a + b, 0) / g.values.length);
+  }
+
+  function detectCircleCenters(imageData, width, height, marks) {
+    const d = imageData.data;
+    const radius = Math.max(10, Math.round(width * .0185));
+    const offsets = [];
+    for (let i = 0; i < 32; i++) {
+      const angle = i * Math.PI * 2 / 32;
+      offsets.push([Math.round(radius * Math.cos(angle)), Math.round(radius * Math.sin(angle))]);
+    }
+    const candidates = [];
+    // Search around the marked-answer area, with enough margin to include all four columns
+    // even when the selected answers happen to be concentrated in the middle columns.
+    const minMarkX = Math.min(...marks.map(m => m.x)), maxMarkX = Math.max(...marks.map(m => m.x));
+    const minMarkY = Math.min(...marks.map(m => m.y)), maxMarkY = Math.max(...marks.map(m => m.y));
+    const xStart = Math.max(radius + 2, Math.floor(minMarkX - radius * 5));
+    const xEnd = Math.min(width - radius - 2, Math.ceil(maxMarkX + radius * 5));
+    const yStart = Math.max(radius + 2, Math.floor(minMarkY - radius * 3));
+    const yEnd = Math.min(height - radius - 2, Math.ceil(maxMarkY + radius * 3));
+    for (let y = yStart; y < yEnd; y += 2) {
+      for (let x = xStart; x < xEnd; x += 2) {
+        let score = 0;
+        for (const [dx, dy] of offsets) {
+          const p = ((y + dy) * width + x + dx) * 4;
+          if (isDarkOutline(d[p], d[p + 1], d[p + 2])) score++;
+        }
+        if (score >= 17) candidates.push({ x, y, score });
       }
     }
-    if(questionNumber<=1)return {answers:{},message:'لم يتم العثور على صفوف إجابات.'};
-    return {answers,message:`تم التعرف على ${questionNumber-1} إجابة من ${panels.length} جدول/جداول في الصفحة ${page}، بصفوف متغيرة.`};
+    candidates.sort((a, b) => b.score - a.score);
+    const centers = [];
+    const minDistance2 = Math.pow(radius * .55, 2);
+    for (const c of candidates) {
+      if (centers.every(p => Math.pow(p.x - c.x, 2) + Math.pow(p.y - c.y, 2) > minDistance2)) centers.push(c);
+    }
+    return { centers, radius };
   }
-  window.MedQAnswerKeyReader={detect};
+
+  function bestFourColumns(group, radius) {
+    if (group.length < 4) return null;
+    let best = null;
+    for (let a = 0; a < group.length - 3; a++) {
+      for (let b = a + 1; b < group.length - 2; b++) {
+        for (let c = b + 1; c < group.length - 1; c++) {
+          for (let e = c + 1; e < group.length; e++) {
+            const cols = [group[a], group[b], group[c], group[e]];
+            const gaps = [cols[1] - cols[0], cols[2] - cols[1], cols[3] - cols[2]];
+            const avg = gaps.reduce((s, v) => s + v, 0) / 3;
+            if (avg < radius * 1.7 || avg > radius * 3.9) continue;
+            const cv = Math.sqrt(gaps.reduce((s, v) => s + Math.pow(v - avg, 2), 0) / 3) / avg;
+            if (!best || cv < best.cv) best = { cols, cv };
+          }
+        }
+      }
+    }
+    return best && best.cv <= .22 ? best.cols : null;
+  }
+
+  function detectPanels(circleCenters, radius) {
+    const tolerance = radius * .68;
+    const xs = clusterValues(circleCenters.map(p => p.x), tolerance);
+    const xGroups = [];
+    for (const x of xs) {
+      const last = xGroups[xGroups.length - 1];
+      if (!last || x - last[last.length - 1] > radius * 4.3) xGroups.push([x]);
+      else last.push(x);
+    }
+
+    const panels = [];
+    for (const xGroup of xGroups) {
+      const columns = bestFourColumns(xGroup, radius);
+      if (!columns) continue;
+      const relevant = circleCenters.filter(p => columns.some(x => Math.abs(p.x - x) <= radius * .58));
+      const ys = clusterValues(relevant.map(p => p.y), radius * .78);
+      if (ys.length < 1) continue;
+      const rows = ys.map(y => ({ y, circles: columns.map(x => {
+        const matches = relevant.filter(p => Math.abs(p.x - x) <= radius * .58 && Math.abs(p.y - y) <= radius * .78);
+        return matches.length ? matches.sort((a, b) => a.score - b.score)[0] : null;
+      }) }));
+      if (rows.some(row => row.circles.some(c => !c))) continue;
+
+      const gaps = rows.slice(1).map((r, i) => r.y - rows[i].y);
+      const normalStep = median(gaps.filter(g => g <= median(gaps) * 1.8));
+      const splitGap = normalStep ? normalStep * 1.55 : radius * 3.2;
+      let band = [];
+      for (const row of rows) {
+        if (band.length && row.y - band[band.length - 1].y > splitGap) {
+          panels.push({ x: columns.reduce((a, b) => a + b, 0) / 4, y: band[0].y, columns, rows: band });
+          band = [];
+        }
+        band.push(row);
+      }
+      if (band.length) panels.push({ x: columns.reduce((a, b) => a + b, 0) / 4, y: band[0].y, columns, rows: band });
+    }
+    return panels;
+  }
+
+  function matchBlueMarks(panels, marks, radius) {
+    const answers = {};
+    const ordered = [...panels].sort((a, b) => {
+      if (Math.abs(a.y - b.y) <= radius * 2.2) return a.x - b.x;
+      return a.y - b.y;
+    });
+    let questionNumber = 1, unclearCount = 0, matchedCount = 0;
+    for (const panel of ordered) {
+      for (const row of panel.rows) {
+        const near = marks.map(mark => {
+          let nearest = { distance: Infinity, column: -1 };
+          row.circles.forEach((circle, index) => {
+            const distance = Math.hypot(mark.x - circle.x, mark.y - circle.y);
+            if (distance < nearest.distance) nearest = { distance, column: index };
+          });
+          return { ...nearest, mark };
+        }).filter(x => x.distance <= radius * .72);
+        if (near.length === 1) {
+          answers[String(questionNumber)] = 'ABCD'[near[0].column];
+          matchedCount++;
+        } else unclearCount++;
+        questionNumber++;
+      }
+    }
+    return { answers, count: questionNumber - 1, matchedCount, unclearCount, panelCount: ordered.length };
+  }
+
+  async function detect(file) {
+    const lib = await loadPdfJs();
+    const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useWorkerFetch: false, isEvalSupported: false }).promise;
+    const candidates = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n), viewport = page.getViewport({ scale: 1.8 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const marks = blueComponents(imageData, canvas.width, canvas.height);
+      if (marks.length >= 3) {
+        const detected = detectCircleCenters(imageData, canvas.width, canvas.height, marks);
+        const panels = detectPanels(detected.centers, detected.radius);
+        if (panels.length) candidates.push({ page: n, marks, panels, radius: detected.radius, count: panels.reduce((s, p) => s + p.rows.length, 0) });
+      }
+      canvas.width = canvas.height = 1;
+    }
+    if (!candidates.length) return { answers: {}, message: 'لم يتم العثور على شبكة دوائر واضحة. ستظل الأسئلة قابلة للاستيراد وتُترك الإجابات للمراجعة اليدوية.' };
+    candidates.sort((a, b) => b.count - a.count || b.marks.length - a.marks.length);
+    const best = candidates[0];
+    const matched = matchBlueMarks(best.panels, best.marks, best.radius);
+    if (!matched.count || !matched.matchedCount) return { answers: {}, message: 'تم اكتشاف الجداول لكن تعذر تحديد أي إجابة بثقة؛ ستُترك الإجابات للمراجعة اليدوية.' };
+    const warning = matched.unclearCount ? `، و${matched.unclearCount} إجابة غير واضحة تُركت للمراجعة` : '';
+    return { answers: matched.answers, message: `تم التعرف على ${matched.matchedCount} من ${matched.count} إجابة في ${matched.panelCount} جدول بالصفحة ${best.page}${warning}.` };
+  }
+
+  window.MedQAnswerKeyReader = { detect };
 })();
