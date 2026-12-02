@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#102b46">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=sidebarfix20261202">
 </head>
 <body>
   <div class="app-shell">
@@ -143,30 +143,34 @@
         });
       }
 
-      // Mobile sidebar: explicitly control the open state in both RTL and LTR.
+      // Robust mobile sidebar: independent of current language and text direction.
       const sidebar = document.getElementById("sidebar");
       const mobileToggle = document.getElementById("mobileMenu");
       const mobileClose = document.getElementById("sidebarClose");
-      if (!sidebar || !mobileToggle) return;
-
-      const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+      const mobileQuery = window.matchMedia("(max-width: 760px)");
       const setMobileSidebar = (open) => {
-        sidebar.classList.toggle("open", open);
-        mobileToggle.setAttribute("aria-expanded", String(open));
-        mobileToggle.setAttribute("aria-label", open ? "إغلاق القائمة الجانبية" : "فتح القائمة الجانبية");
+        if (!sidebar || !mobileToggle) return;
+        sidebar.classList.toggle("open", !!open);
+        document.body.classList.toggle("mobile-sidebar-open", !!open);
+        mobileToggle.setAttribute("aria-expanded", String(!!open));
+        mobileToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
       };
-
-      mobileToggle.addEventListener("click", () => {
-        if (isMobile()) setMobileSidebar(!sidebar.classList.contains("open"));
+      mobileToggle?.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (mobileQuery.matches) setMobileSidebar(!document.body.classList.contains("mobile-sidebar-open"));
       });
-      mobileClose?.addEventListener("click", () => setMobileSidebar(false));
-      sidebar.querySelectorAll("a, .nav-link").forEach((item) => {
+      mobileClose?.addEventListener("click", (event) => {
+        event.preventDefault();
+        setMobileSidebar(false);
+      });
+      sidebar?.querySelectorAll("a, .nav-link").forEach((item) => {
         item.addEventListener("click", () => {
-          if (isMobile()) setMobileSidebar(false);
+          if (mobileQuery.matches) setMobileSidebar(false);
         });
       });
       window.addEventListener("resize", () => {
-        if (!isMobile()) setMobileSidebar(false);
+        if (!mobileQuery.matches) setMobileSidebar(false);
       });
       setMobileSidebar(false);
     })();

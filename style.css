@@ -172,3 +172,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .live-options button.selected{border:2px solid #198cba;background:#eaf7ff;color:#075b83;box-shadow:0 0 0 2px #198cba22;font-weight:800}
 .live-options button[aria-pressed="true"]:after{content:' ✓';color:#087a55;font-weight:900}
 .exam-history-panel{margin-top:20px}.exam-history-row{display:flex;align-items:center;gap:14px;padding:14px 4px;border-top:1px solid #edf1f5}.exam-history-info{display:grid;gap:4px;flex:1}.exam-history-info>strong{font-size:14px;color:#203c55}.exam-history-info small{font-size:10px;color:#8997a8}.exam-history-score{font-size:11px;color:#13856e}.exam-history-actions,.wrong-question-actions{display:flex;align-items:center;gap:7px}.history-view-btn,.history-delete-btn,.single-delete-btn,.tree-delete-btn{width:34px;height:34px;border:1px solid #e2e9ef;border-radius:9px;background:#fff;color:#38657f;font-size:18px;display:inline-grid;place-items:center;cursor:pointer}.history-delete-btn,.single-delete-btn,.tree-delete-btn{color:#c34f59;background:#fff7f7;border-color:#f3d9dc}.exam-history-review{margin-top:18px;padding-top:16px;border-top:1px solid #e8edf2}.exam-review-options{display:grid;gap:8px;margin:14px 0}.exam-review-option{display:flex;justify-content:space-between;gap:10px;border:1px solid #e3eaf0;border-radius:9px;padding:11px 13px;color:#52677a;background:#fff}.exam-review-option.is-correct-review{border-color:#9bd8bd;background:#effaf4;color:#087344}.exam-review-option.is-wrong-review{border-color:#efaaaa;background:#fff1f1;color:#b4232d}.exam-review-option strong{font-weight:900}.wrong-question-actions{flex-shrink:0}.single-delete-btn{width:31px;height:31px;font-size:16px}.tree-delete-btn{width:27px;height:27px;font-size:15px;margin-inline-start:8px;flex-shrink:0}.medq-tree-group>summary{gap:8px}.medq-tree-group>summary>span{flex:1}.medq-tree-group>summary>button{position:relative;z-index:2}.exam-history-review .panel-heading{display:flex;align-items:center;justify-content:space-between}
+
+
+/* Reliable mobile sidebar state, independent of Arabic/English direction. */
+@media (max-width: 760px) {
+  html[dir="rtl"] .sidebar, html[lang="ar"] .sidebar { transform: translateX(110%) !important; }
+  html[dir="ltr"] .sidebar, html[lang="en"] .sidebar { transform: translateX(-110%) !important; }
+  .sidebar.open, body.mobile-sidebar-open .sidebar { transform: translateX(0) !important; visibility: visible !important; }
+  .mobile-menu { position: relative; z-index: 30; touch-action: manipulation; }
+  body.mobile-sidebar-open::after { content: ""; position: fixed; inset: 0; background: rgba(9, 20, 36, .38); z-index: 8; }
+  .sidebar { z-index: 20 !important; }
+  body.mobile-sidebar-open .main { position: relative; z-index: 1; }
+}
