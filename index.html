@@ -134,13 +134,41 @@
   <script src="medq-v6.js"></script>
   <script>
     (() => {
-      const toggle = document.getElementById("desktopSidebarToggle");
-      if (!toggle) return;
-      toggle.addEventListener("click", () => {
-        const collapsed = document.body.classList.toggle("sidebar-collapsed");
-        toggle.setAttribute("aria-label", collapsed ? "إظهار القائمة الجانبية" : "إخفاء القائمة الجانبية");
-        toggle.setAttribute("aria-expanded", String(!collapsed));
+      const desktopToggle = document.getElementById("desktopSidebarToggle");
+      if (desktopToggle) {
+        desktopToggle.addEventListener("click", () => {
+          const collapsed = document.body.classList.toggle("sidebar-collapsed");
+          desktopToggle.setAttribute("aria-label", collapsed ? "إظهار القائمة الجانبية" : "إخفاء القائمة الجانبية");
+          desktopToggle.setAttribute("aria-expanded", String(!collapsed));
+        });
+      }
+
+      // Mobile sidebar: explicitly control the open state in both RTL and LTR.
+      const sidebar = document.getElementById("sidebar");
+      const mobileToggle = document.getElementById("mobileMenu");
+      const mobileClose = document.getElementById("sidebarClose");
+      if (!sidebar || !mobileToggle) return;
+
+      const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+      const setMobileSidebar = (open) => {
+        sidebar.classList.toggle("open", open);
+        mobileToggle.setAttribute("aria-expanded", String(open));
+        mobileToggle.setAttribute("aria-label", open ? "إغلاق القائمة الجانبية" : "فتح القائمة الجانبية");
+      };
+
+      mobileToggle.addEventListener("click", () => {
+        if (isMobile()) setMobileSidebar(!sidebar.classList.contains("open"));
       });
+      mobileClose?.addEventListener("click", () => setMobileSidebar(false));
+      sidebar.querySelectorAll("a, .nav-link").forEach((item) => {
+        item.addEventListener("click", () => {
+          if (isMobile()) setMobileSidebar(false);
+        });
+      });
+      window.addEventListener("resize", () => {
+        if (!isMobile()) setMobileSidebar(false);
+      });
+      setMobileSidebar(false);
     })();
   </script>
 </body>
