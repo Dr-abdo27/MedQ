@@ -208,7 +208,8 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
 
     const question = questionParts.join(' ').replace(/\s+/g, ' ').trim();
     const optionKeys = ['A', 'B', 'C', 'D'];
-    const completeOptions = optionKeys.every(key => typeof options[key] === 'string' && options[key].trim().length > 0) && !options.E;
+    const hasExtraOptions = Object.keys(options).some(key => !optionKeys.includes(key));
+    const completeOptions = optionKeys.every(key => typeof options[key] === 'string' && options[key].trim().length > 0) && !hasExtraOptions;
     const page = block[0]?.page ?? null;
     const answer = localAnswer || answerMap.get(`${page ?? 'global'}:${start.number}`) || globalAnswerMap.get(start.number) || null;
     const context = questionLines.slice(Math.max(0, start.index - 15), start.index).map(item => item.line).join(' ');
@@ -217,6 +218,7 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       question,
       options: completeOptions ? optionKeys.map(key => options[key].trim()) : optionKeys.map(key => String(options[key] || '').trim()),
       completeOptions,
+      hasExtraOptions,
       page,
       excerpt: block.map(item => item.line).join(' ').slice(0, 1600),
       sectionContext: context,
@@ -337,14 +339,26 @@ Deno.serve(async (req) => {
       const warnings: string[] = [...(parsed.warnings || [])];
       if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. جرّب أن يكون كل سؤال في سطر مستقل، والاختيارات في أسطر تبدأ بـ A) أو A. أو (A)، ثم B وC وD.');
       const allowed = lectures || [];
+      // Import question text independently from answer-key recognition.
+      // A missing/unclear answer must not discard an otherwise complete MCQ.
       const eligible = parsed.questions.filter((q:any)=>{
-        const completeQuestion=typeof q.question==='string' && q.question.trim().length>0 && q.completeOptions===true && Array.isArray(q.options) && q.options.length===4 && q.options.every((option:string)=>typeof option==='string' && option.trim().length>0);
-        if (!completeQuestion) { warnings.push(`السؤال رقم ${q.number}: السؤال أو أحد الاختيارات غير مكتمل، وتم تخطيه.`); return false; }
-        if (!['A','B','C','D'].includes(String(q.answer?.correct||'').toUpperCase())) { warnings.push(`السؤال رقم ${q.number}: لم يتم العثور على إجابة صحيحة واضحة في مفتاح الإجابات، وتم تخطيه.`); return false; }
+        const hasQuestion=typeof q.question==='string' && q.question.trim().length>0;
+        const hasFourSlots=Array.isArray(q.options) && q.options.length===4;
+        const filledOptions=hasFourSlots ? q.options.filter((option:string)=>typeof option==='string' && option.trim().length>0).length : 0;
+        if (q.hasExtraOptions) {
+          warnings.push(`السؤال رقم ${q.number}: يحتوي على اختيار إضافي خارج A-D؛ تم تخطيه حتى لا نفقد اختيارًا من السؤال.`);
+          return false;
+        }
+        if (!hasQuestion || !hasFourSlots || filledOptions < 2) {
+          warnings.push(`السؤال رقم ${q.number}: لم يُحفظ لأن نص السؤال أو معظم الاختيارات غير قابل للاستخراج.`);
+          return false;
+        }
         return true;
       });
       const publicationMode=job.publication_mode==='auto'?'auto':'review';
-      let insertedCount=0, duplicateCount=0;
+      let insertedCount=0, duplicateCount=0, missingAnswerCount=0, incompleteOptionsCount=0;
+      const existingQuestionCache=new Map<string,Set<string>>();
+      const normalizeQuestion=(value:string)=>String(value||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
       for (const q of eligible) {
         let lecture:any=null;
         if(job.upload_scope==='single_lesson') lecture=allowed.find((l:any)=>String(l.id)===String(job.lecture_id));
@@ -356,33 +370,55 @@ Deno.serve(async (req) => {
           if(matched.length===1) lecture=matched[0];
         }
         if(!lecture){warnings.push(`السؤال رقم ${q.number}: تعذر تحديد الدرس التابع له بشكل مؤكد، وتم تخطيه.`);continue;}
-        const normalized=String(q.question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-        const {data:existingRows,error:dupError}=await admin.from('questions').select('id,question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
-        if(dupError) throw new Error(`Duplicate check failed: ${dupError.message}`);
-        if((existingRows||[]).some((r:any)=>String(r.question_text).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized)){duplicateCount++;continue;}
-        let explanation=String(q.answer.explanation||'').trim();
+        const normalized=normalizeQuestion(q.question);
+        const lectureCacheKey=String(lecture.id);
+        if(!existingQuestionCache.has(lectureCacheKey)){
+          const {data:existingRows,error:dupError}=await admin.from('questions').select('question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
+          if(dupError) throw new Error(`Duplicate check failed: ${dupError.message}`);
+          existingQuestionCache.set(lectureCacheKey,new Set((existingRows||[]).map((r:any)=>normalizeQuestion(r.question_text)).filter(Boolean)));
+        }
+        const knownQuestions=existingQuestionCache.get(lectureCacheKey)!;
+        if(normalized && knownQuestions.has(normalized)){duplicateCount++;continue;}
+        const completeOptions=q.completeOptions===true && q.options.every((option:string)=>typeof option==='string' && option.trim().length>0);
+        if(!completeOptions){
+          const missing=['A','B','C','D'].filter((key,index)=>!String(q.options[index]||'').trim());
+          warnings.push(`السؤال رقم ${q.number}: تم حفظه للمراجعة لكن الاختيارات ${missing.length ? `${missing.join(' و')} ناقصة` : 'تحتاج مراجعة التنسيق'}.`);
+          incompleteOptionsCount++;
+        }
+        const hasAnswer=['A','B','C','D'].includes(String(q.answer?.correct||'').toUpperCase());
+        let explanation=String(q.answer?.explanation||'').trim();
         // Book text around an answer can accidentally include the option list.
-        // Keep only a clearly separate explanation; questions/choices remain publishable.
+        // Keep only a clearly separate explanation; explanations are optional.
         const optionMarkers=(explanation.match(/(?:^|\s)(?:\([a-e]\)|[a-e][).:\-])\s+/gi)||[]).length;
         if(optionMarkers>=2 || explanation.length>1800) explanation='';
-        const ref=String(q.answer.reference||'').trim();
+        const ref=String(q.answer?.reference||'').trim();
         const {data:inserted,error:insertError}=await admin.from('questions').insert({
           lecture_id:Number(lecture.id),question_text:q.question,options:q.options,difficulty:'medium',source_book:book.title,
-          source_page:q.page,source_excerpt:explanation||null,source_type:job.source_type==='previous_year'?'previous_year':'practice',
+          source_page:q.page,source_excerpt:String(q.excerpt||'').slice(0,1800)||null,source_type:job.source_type==='previous_year'?'previous_year':'practice',
           source_reference:`Imported from ${book.title} | job:${jobId}${ref?` | Reference: ${ref}`:''}`,
           created_by:authData.user.id,book_id:book.id,explanation_excerpt:explanation||null,status:'pending',review_status:'pending'
         }).select('id').single();
         if(insertError||!inserted) throw new Error(`Question insert failed: ${insertError?.message||'unknown error'}`);
-        const {error:keyError}=await admin.from('question_keys').insert({question_id:inserted.id,correct_option:q.answer.correct,explanation:explanation||null});
-        if(keyError){await admin.from('questions').delete().eq('id',inserted.id);throw new Error(`Answer-key insert failed: ${keyError.message}`);}
-        if(publicationMode==='auto'){
+        let answerKeySaved=false;
+        if(hasAnswer){
+          const {error:keyError}=await admin.from('question_keys').insert({question_id:inserted.id,correct_option:String(q.answer.correct).toUpperCase(),explanation:explanation||null});
+          if(keyError){warnings.push(`السؤال رقم ${q.number}: تم حفظ السؤال لكن تعذر حفظ مفتاح إجابته؛ راجعه يدويًا. ${keyError.message}`);missingAnswerCount++;}
+          else answerKeySaved=true;
+        } else {
+          warnings.push(`السؤال رقم ${q.number}: تم حفظ السؤال والاختيارات، لكن الإجابة غير واضحة؛ أكملها يدويًا من مراجعة الأدمن.`);
+          missingAnswerCount++;
+        }
+        // Auto-publish only questions with a successfully stored answer key.
+        // Questions without a key remain pending for admin review.
+        if(publicationMode==='auto' && answerKeySaved && completeOptions){
           const {error:publishError}=await admin.from('questions').update({status:'approved',review_status:'approved',reviewed_by:authData.user.id,reviewed_at:new Date().toISOString()}).eq('id',inserted.id);
           if(publishError) throw new Error(`Question was extracted with its answer key but could not be auto-published: ${publishError.message}`);
         }
         insertedCount++;
+        if(normalized) knownQuestions.add(normalized);
       }
-      if(!insertedCount && !duplicateCount) throw new Error(`لم يتم استيراد أي سؤال مكتمل. تأكد من وضوح نص السؤال والاختيارات الأربعة والإجابة المحددة في مفتاح الإجابات. التفسير غير مطلوب. ${warnings.slice(0,12).join(' | ')}`);
-      const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر. ${publicationMode==='auto'?'تم نشر الأسئلة المكتملة التي تحتوي على نص السؤال والاختيارات الأربعة والإجابة الصحيحة.':'تم إرسال الأسئلة المكتملة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
+      if(!insertedCount && !duplicateCount) throw new Error(`لم يتم استيراد أي سؤال مكتمل النص والاختيارات. ${warnings.slice(0,12).join(' | ')}`);
+      const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر، ويوجد ${missingAnswerCount} سؤالًا يحتاج مراجعة الإجابة و${incompleteOptionsCount} سؤالًا يحتاج استكمال الاختيارات. ${publicationMode==='auto'?'تم نشر الأسئلة التي اكتمل مفتاح إجابتها فقط، وبقيت الأسئلة الأخرى قيد المراجعة.':'تم إرسال الأسئلة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
       await admin.from('book_upload_jobs').update({processing_status:'completed',processing_notes:note,updated_at:new Date().toISOString()}).eq('id',jobId);
       return json({success:true,generated_count:insertedCount,duplicate_count:duplicateCount,publication_mode:publicationMode,warnings,note});
     }
