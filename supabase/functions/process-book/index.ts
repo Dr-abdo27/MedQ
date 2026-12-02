@@ -79,9 +79,9 @@ function questionStart(line: string): { number: number; text: string } | null {
 }
 
 function optionStart(line: string): { key: string; text: string } | null {
-  const match = line.match(/^\s*(?:\(([A-E])\)|\[([A-E])\]|([A-E])\s*[).:\-])\s*(.*)$/i);
+  const match = line.match(/^\s*(?:\(([A-E])o?\)|\[([A-E])\]|\{([A-E])o?\}|([A-E])\s*[).:\-])\s*(.*)$/i);
   if (!match) return null;
-  return { key: String(match[1] || match[2] || match[3]).toUpperCase(), text: (match[4] || '').trim() };
+  return { key: String(match[1] || match[2] || match[3] || match[4]).toUpperCase(), text: (match[5] || '').trim() };
 }
 
 function answerHeading(line: string): boolean {
@@ -120,9 +120,28 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
   }
 
   const starts: Array<{ number: number; text: string; index: number }> = [];
+  let activeNumber = 0;
+  let activeOptions = new Set<string>();
   questionLines.forEach((item, index) => {
-    const start = questionStart(item.line);
-    if (start) starts.push({ ...start, index });
+    const explicit = questionStart(item.line);
+    if (explicit) {
+      starts.push({ ...explicit, index });
+      activeNumber = explicit.number;
+      activeOptions = new Set<string>();
+      return;
+    }
+    if (!starts.length) return;
+    const option = optionStart(item.line);
+    if (option) { activeOptions.add(option.key); return; }
+    // Some scanned books omit the number before the next question. Once four
+    // distinct option labels have appeared, the next non-option line is a new
+    // question; assign the next sequential number instead of swallowing it as
+    // part of the previous option.
+    if (activeOptions.size >= 4 && item.line.length > 18 && !/^\s*(?:explanation|answer|reference)\s*[:：-]/i.test(item.line)) {
+      activeNumber += 1;
+      starts.push({ number: activeNumber, text: item.line, index });
+      activeOptions = new Set<string>();
+    }
   });
 
   const answerMap = new Map<string, ParsedAnswer>();
@@ -208,6 +227,7 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
   return { questions: parsedQuestions, warnings: [] as string[] };
 }
 
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -227,7 +247,8 @@ Deno.serve(async (req) => {
   if (roleRow?.role !== 'admin') return json({ error: 'Admin permission required.' }, 403);
 
   let jobId: string;
-  try { jobId = (await req.json()).job_id; } catch { return json({ error: 'job_id is required.' }, 400); }
+  let visualAnswerKey: Record<string, string> = {};
+  try { const payload = await req.json(); jobId = payload.job_id; visualAnswerKey = payload.visual_answer_key && typeof payload.visual_answer_key === 'object' ? payload.visual_answer_key : {}; } catch { return json({ error: 'job_id is required.' }, 400); }
   if (!jobId) return json({ error: 'job_id is required.' }, 400);
 
   try {
@@ -252,7 +273,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: claimedJob, error: claimError } = await admin.from('book_upload_jobs')
-      .update({ processing_status: 'processing', processing_notes: 'جارٍ قراءة ملف PDF أو Word النصي واستخراج الأسئلة والإجابات الموجودة بداخله.', updated_at: new Date().toISOString() })
+      .update({ processing_status: 'processing', processing_notes: 'جارٍ قراءة الملف واستخراج الأسئلة ومفتاح الإجابات. التفسير اختياري ولا يمنع نشر السؤال إذا لم يوجد.', updated_at: new Date().toISOString() })
       .eq('id', jobId).in('processing_status', ['uploaded', 'failed']).select('id').maybeSingle();
     if (claimError) throw claimError;
     if (!claimedJob) return json({ error: 'تعذر بدء المعالجة لأن حالة الملف تغيرت. حدّث القائمة وحاول مرة أخرى.' }, 409);
@@ -297,7 +318,7 @@ Deno.serve(async (req) => {
       if (extension === 'pdf') {
         pages = await readPdfPages(bytes);
         const selectableTextLength = pages.reduce((sum, page) => sum + page.text.replace(/\s/g, '').length, 0);
-        if (selectableTextLength < 30) throw new Error('ملف PDF لا يحتوي على نص قابل للتحديد أو النسخ. الملفات الممسوحة ضوئيًا والصور غير مدعومة؛ ارفع PDF نصيًا أو ملف DOCX.');
+        if (selectableTextLength < 30) throw new Error('ملف PDF مصوّر ولا يحتوي على نص قابل للاستخراج. هذا الإصدار يعمل دون ذكاء اصطناعي ويحتاج PDF نصيًا قابلًا للتحديد والنسخ.');
       } else if (extension === 'docx') {
         pages = await readDocxText(bytes);
       } else if (extension === 'doc') {
@@ -305,8 +326,15 @@ Deno.serve(async (req) => {
       } else {
         throw new Error('نوع الملف غير مدعوم. الصيغ المدعومة: PDF النصي وDOCX فقط.');
       }
+      // Deterministic local extraction only: no AI service, external model, or API key.
       const parsed = parseReadyMcqs(pages);
-      const warnings: string[] = [];
+      // Optional answers detected from blue filled bubbles by the browser's local PDF renderer.
+      // Never guess: accept only A-D values and only when the visual reader reports a unique mark.
+      for (const q of parsed.questions as any[]) {
+        const visual = String(visualAnswerKey[String(q.number)] || '').toUpperCase();
+        if (/^[ABCD]$/.test(visual)) q.answer = { ...(q.answer || { explanation: '', reference: '' }), correct: visual };
+      }
+      const warnings: string[] = [...(parsed.warnings || [])];
       if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. جرّب أن يكون كل سؤال في سطر مستقل، والاختيارات في أسطر تبدأ بـ A) أو A. أو (A)، ثم B وC وD.');
       const allowed = lectures || [];
       const eligible = parsed.questions.filter((q:any)=>{
@@ -332,11 +360,15 @@ Deno.serve(async (req) => {
         const {data:existingRows,error:dupError}=await admin.from('questions').select('id,question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
         if(dupError) throw new Error(`Duplicate check failed: ${dupError.message}`);
         if((existingRows||[]).some((r:any)=>String(r.question_text).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized)){duplicateCount++;continue;}
-        const explanation=String(q.answer.explanation||'').trim();
+        let explanation=String(q.answer.explanation||'').trim();
+        // Book text around an answer can accidentally include the option list.
+        // Keep only a clearly separate explanation; questions/choices remain publishable.
+        const optionMarkers=(explanation.match(/(?:^|\s)(?:\([a-e]\)|[a-e][).:\-])\s+/gi)||[]).length;
+        if(optionMarkers>=2 || explanation.length>1800) explanation='';
         const ref=String(q.answer.reference||'').trim();
         const {data:inserted,error:insertError}=await admin.from('questions').insert({
           lecture_id:Number(lecture.id),question_text:q.question,options:q.options,difficulty:'medium',source_book:book.title,
-          source_page:q.page,source_excerpt:q.excerpt,source_type:job.source_type==='previous_year'?'previous_year':'practice',
+          source_page:q.page,source_excerpt:explanation||null,source_type:job.source_type==='previous_year'?'previous_year':'practice',
           source_reference:`Imported from ${book.title} | job:${jobId}${ref?` | Reference: ${ref}`:''}`,
           created_by:authData.user.id,book_id:book.id,explanation_excerpt:explanation||null,status:'pending',review_status:'pending'
         }).select('id').single();
@@ -349,7 +381,7 @@ Deno.serve(async (req) => {
         }
         insertedCount++;
       }
-      if(!insertedCount && !duplicateCount) throw new Error('لم يتم استيراد أي سؤال. راجع تنسيق الأسئلة ومفتاح الإجابات، وتأكد من تحديد درس واحد أو أن عناوين الدروس موجودة بوضوح في الملف، وأن مفتاح الإجابات قابل للتعرف عليه.');
+      if(!insertedCount && !duplicateCount) throw new Error(`لم يتم استيراد أي سؤال مكتمل. تأكد من وضوح نص السؤال والاختيارات الأربعة والإجابة المحددة في مفتاح الإجابات. التفسير غير مطلوب. ${warnings.slice(0,12).join(' | ')}`);
       const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر. ${publicationMode==='auto'?'تم نشر الأسئلة المكتملة التي تحتوي على نص السؤال والاختيارات الأربعة والإجابة الصحيحة.':'تم إرسال الأسئلة المكتملة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
       await admin.from('book_upload_jobs').update({processing_status:'completed',processing_notes:note,updated_at:new Date().toISOString()}).eq('id',jobId);
       return json({success:true,generated_count:insertedCount,duplicate_count:duplicateCount,publication_mode:publicationMode,warnings,note});
