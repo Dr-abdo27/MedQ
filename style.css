@@ -184,3 +184,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   .sidebar { z-index: 20 !important; }
   body.mobile-sidebar-open .main { position: relative; z-index: 1; }
 }
+
+/* Admin semester controls: ensure visible and usable in both language directions */
+#adminGlobalSemester:not([hidden]){display:inline-block!important;min-width:112px;max-width:180px}
+#adminSemester{display:block!important;opacity:1!important;pointer-events:auto!important}
