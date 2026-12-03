@@ -6,7 +6,7 @@ const SHELL_ASSETS = [
   "./app.js",
   "./auth.js",
   "./medq-v6.js?v=20261202-03",
-  "./answer-key-reader.js?v=20261202-03",
+  "./answer-key-reader.js?v=20261203-01",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png"

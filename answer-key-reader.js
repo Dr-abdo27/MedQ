@@ -171,6 +171,34 @@
     return panels;
   }
 
+  // Read printed row numbers when the PDF text layer exposes them. Some PDFs
+  // encode these digits incorrectly, so the established geometric row-order
+  // fallback remains active whenever a printed number cannot be read.
+  function attachPrintedNumbers(page, viewport, panels, radius) {
+    return page.getTextContent().then(content => {
+      const labels = [];
+      for (const item of content.items || []) {
+        if (typeof item.str !== 'string') continue;
+        const match = item.str.trim().match(/^(?:\(\s*)?(\d{1,4})(?:\s*\))?[.):]?$/);
+        if (!match) continue;
+        const point = viewport.convertToViewportPoint(item.transform?.[4] || 0, item.transform?.[5] || 0);
+        labels.push({ number: Number(match[1]), x: point[0], y: point[1] });
+      }
+      const used = new Set();
+      for (const panel of panels) for (const row of panel.rows) {
+        const firstCircleX = panel.columns[0];
+        const candidates = labels.filter(label => !used.has(label) && label.x < firstCircleX &&
+          firstCircleX - label.x <= radius * 6 && Math.abs(label.y - row.y) <= radius * 1.25);
+        candidates.sort((a, b) => Math.abs(a.y - row.y) - Math.abs(b.y - row.y));
+        if (candidates.length && (candidates.length === 1 ||
+            Math.abs(candidates[0].y - row.y) + radius * .08 < Math.abs(candidates[1].y - row.y))) {
+          row.printedNumber = candidates[0].number;
+          used.add(candidates[0]);
+        }
+      }
+    });
+  }
+
   function matchBlueMarks(panels, marks, radius) {
     const answers = {};
     const ordered = [...panels].sort((a, b) => {
@@ -180,6 +208,8 @@
     let questionNumber = 1, unclearCount = 0, matchedCount = 0;
     for (const panel of ordered) {
       for (const row of panel.rows) {
+        const rowNumber = Number.isInteger(row.printedNumber) && row.printedNumber > 0
+          ? row.printedNumber : questionNumber;
         const near = marks.map(mark => {
           let nearest = { distance: Infinity, column: -1 };
           row.circles.forEach((circle, index) => {
@@ -188,8 +218,8 @@
           });
           return { ...nearest, mark };
         }).filter(x => x.distance <= radius * .72);
-        if (near.length === 1) {
-          answers[String(questionNumber)] = 'ABCD'[near[0].column];
+        if (near.length === 1 && !Object.prototype.hasOwnProperty.call(answers, String(rowNumber))) {
+          answers[String(rowNumber)] = 'ABCD'[near[0].column];
           matchedCount++;
         } else unclearCount++;
         questionNumber++;
@@ -213,7 +243,10 @@
       if (marks.length >= 3) {
         const detected = detectCircleCenters(imageData, canvas.width, canvas.height, marks);
         const panels = detectPanels(detected.centers, detected.radius);
-        if (panels.length) candidates.push({ page: n, marks, panels, radius: detected.radius, count: panels.reduce((s, p) => s + p.rows.length, 0) });
+        if (panels.length) {
+          await attachPrintedNumbers(page, viewport, panels, detected.radius);
+          candidates.push({ page: n, marks, panels, radius: detected.radius, count: panels.reduce((s, p) => s + p.rows.length, 0) });
+        }
       }
       canvas.width = canvas.height = 1;
     }
