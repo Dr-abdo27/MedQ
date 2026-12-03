@@ -151,7 +151,7 @@
       if (ys.length < 1) continue;
       const rows = ys.map(y => ({ y, circles: columns.map(x => {
         const matches = relevant.filter(p => Math.abs(p.x - x) <= radius * .58 && Math.abs(p.y - y) <= radius * .78);
-        return matches.length ? matches.sort((a, b) => a.score - b.score)[0] : null;
+        return matches.length ? matches.sort((a, b) => b.score - a.score)[0] : null;
       }) }));
       if (rows.some(row => row.circles.some(c => !c))) continue;
 
@@ -199,7 +199,29 @@
     });
   }
 
-  function matchBlueMarks(panels, marks, radius) {
+
+  // Fallback that samples the interior of each detected bubble directly.
+  // Some PDFs split/anti-alias the blue fill into small components, so the
+  // connected-component threshold can miss a selected answer. The center disk
+  // avoids the printed lowercase letter and the outline.
+  function bubbleBlueRatio(imageData, width, height, circle, radius) {
+    const data = imageData.data;
+    const sampleRadius = Math.max(3, Math.round(radius * .42));
+    let total = 0, blue = 0;
+    for (let dy = -sampleRadius; dy <= sampleRadius; dy++) {
+      for (let dx = -sampleRadius; dx <= sampleRadius; dx++) {
+        if (dx * dx + dy * dy > sampleRadius * sampleRadius) continue;
+        const x = Math.round(circle.x + dx), y = Math.round(circle.y + dy);
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const i = (y * width + x) * 4;
+        total++;
+        if (isBlue(data[i], data[i + 1], data[i + 2])) blue++;
+      }
+    }
+    return total ? blue / total : 0;
+  }
+
+  function matchBlueMarks(panels, marks, radius, imageData, width, height) {
     const answers = {};
     const ordered = [...panels].sort((a, b) => {
       if (Math.abs(a.y - b.y) <= radius * 2.2) return a.x - b.x;
@@ -210,6 +232,8 @@
       for (const row of panel.rows) {
         const rowNumber = Number.isInteger(row.printedNumber) && row.printedNumber > 0
           ? row.printedNumber : questionNumber;
+        const blueRatios = row.circles.map(circle => bubbleBlueRatio(imageData, width, height, circle, radius));
+        const filled = blueRatios.map((ratio, column) => ({ ratio, column })).filter(item => item.ratio >= .20);
         const near = marks.map(mark => {
           let nearest = { distance: Infinity, column: -1 };
           row.circles.forEach((circle, index) => {
@@ -218,8 +242,11 @@
           });
           return { ...nearest, mark };
         }).filter(x => x.distance <= radius * .72);
-        if (near.length === 1 && !Object.prototype.hasOwnProperty.call(answers, String(rowNumber))) {
-          answers[String(rowNumber)] = 'ABCD'[near[0].column];
+        // Direct fill sampling takes priority when exactly one bubble is clearly
+        // blue. The original component detector remains a fallback for other PDFs.
+        const selectedColumn = filled.length === 1 ? filled[0].column : (filled.length === 0 && near.length === 1 ? near[0].column : -1);
+        if (selectedColumn >= 0 && !Object.prototype.hasOwnProperty.call(answers, String(rowNumber))) {
+          answers[String(rowNumber)] = 'ABCD'[selectedColumn];
           matchedCount++;
         } else unclearCount++;
         questionNumber++;
@@ -245,7 +272,7 @@
         const panels = detectPanels(detected.centers, detected.radius);
         if (panels.length) {
           await attachPrintedNumbers(page, viewport, panels, detected.radius);
-          candidates.push({ page: n, marks, panels, radius: detected.radius, count: panels.reduce((s, p) => s + p.rows.length, 0) });
+          candidates.push({ page: n, marks, panels, radius: detected.radius, imageData, width: canvas.width, height: canvas.height, count: panels.reduce((s, p) => s + p.rows.length, 0) });
         }
       }
       canvas.width = canvas.height = 1;
@@ -253,7 +280,7 @@
     if (!candidates.length) return { answers: {}, message: 'لم يتم العثور على شبكة دوائر واضحة. ستظل الأسئلة قابلة للاستيراد وتُترك الإجابات للمراجعة اليدوية.' };
     candidates.sort((a, b) => b.count - a.count || b.marks.length - a.marks.length);
     const best = candidates[0];
-    const matched = matchBlueMarks(best.panels, best.marks, best.radius);
+    const matched = matchBlueMarks(best.panels, best.marks, best.radius, best.imageData, best.width, best.height);
     if (!matched.count || !matched.matchedCount) return { answers: {}, message: 'تم اكتشاف الجداول لكن تعذر تحديد أي إجابة بثقة؛ ستُترك الإجابات للمراجعة اليدوية.' };
     const warning = matched.unclearCount ? `، و${matched.unclearCount} إجابة غير واضحة تُركت للمراجعة` : '';
     return { answers: matched.answers, message: `تم التعرف على ${matched.matchedCount} من ${matched.count} إجابة في ${matched.panelCount} جدول بالصفحة ${best.page}${warning}.` };
