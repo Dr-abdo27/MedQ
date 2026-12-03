@@ -12,9 +12,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 });
 
-type PdfTextItem = { x: number; y: number; width: number; text: string };
-type ParsedTextLine = { y: number; x: number; text: string; items: PdfTextItem[] };
-type ParsedTextPage = { page: number | null; text: string; lines?: ParsedTextLine[]; height?: number };
+type ParsedTextPage = { page: number | null; text: string };
 type ParsedAnswer = { correct: string; explanation: string; reference: string };
 
 function normalizeLines(text: string): string[] {
@@ -40,38 +38,20 @@ async function readPdfPages(bytes: Uint8Array): Promise<ParsedTextPage[]> {
   for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
     const page = await pdf.getPage(pageNo);
     const content = await page.getTextContent();
-    const pageHeight = Number(page.view?.[3] - page.view?.[1]) || 842;
-    const items: PdfTextItem[] = [];
+    const rows: Array<{ y: number; x: number; text: string }> = [];
     for (const item of content.items as any[]) {
       if (typeof item.str !== 'string' || !item.str.trim()) continue;
-      const transform = item.transform || [];
-      const x = Number(transform[4]) || 0;
-      const pdfY = Number(transform[5]) || 0;
-      // PDF.js uses a bottom-left origin; convert to top-left coordinates.
-      items.push({
-        x,
-        y: pageHeight - pdfY,
-        width: Number(item.width) || 0,
-        text: item.str.trim(),
-      });
+      rows.push({ y: Math.round(item.transform?.[5] || 0), x: Math.round(item.transform?.[4] || 0), text: item.str.trim() });
     }
-    items.sort((a, b) => a.y - b.y || a.x - b.x);
-
-    const lines: ParsedTextLine[] = [];
-    for (const item of items) {
-      let line = lines[lines.length - 1];
-      if (!line || Math.abs(line.y - item.y) > 2.8) {
-        line = { y: item.y, x: item.x, text: '', items: [] };
-        lines.push(line);
-      }
-      line.items.push(item);
-      line.x = Math.min(line.x, item.x);
+    rows.sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines: string[] = [];
+    let lastY: number | null = null;
+    for (const item of rows) {
+      if (lastY === null || Math.abs(lastY - item.y) > 3) lines.push(item.text);
+      else lines[lines.length - 1] += ` ${item.text}`;
+      lastY = item.y;
     }
-    for (const line of lines) {
-      line.items.sort((a, b) => a.x - b.x);
-      line.text = line.items.map(item => item.text).join(' ').replace(/\s+/g, ' ').trim();
-    }
-    pages.push({ page: pageNo, height: pageHeight, lines, text: lines.map(line => line.text).join('\n') });
+    pages.push({ page: pageNo, text: lines.join('\n') });
   }
   return pages;
 }
@@ -105,14 +85,17 @@ function optionStart(line: string): { key: string; text: string } | null {
 }
 
 function answerHeading(line: string): boolean {
-  return /^(?:mcq\s+answers?|answer\s*key|answers?(?:\s+(?:and|&)\s+explanations?)?|correct\s+answers?|solutions?)\s*[:\-]?\s*$/i.test(line.trim());
+  return /^(?:answer\s*key|answers?(?:\s+(?:and|&)\s+explanations?)?|correct\s+answers?|solutions?)\s*[:\-]?\s*$/i.test(line.trim());
 }
 
 function answerEntries(line: string): Array<{ number: number; correct: string; explanation: string }> {
   const patterns = [
+    // Explicit labels: Q1: B, Question 1 - (B), etc.
     /^\s*(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s*[:.)\-]?\s*[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
-    /^\s*(\d{1,4})\s*[.)\-:]\s*[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
-    /^\s*(\d{1,4})\s+([A-D])(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
+    // Numbered legacy layouts: 1. B, 1) B, 1: (B), 1 (B), 1 [B], 1 - B.
+    /^\s*(\d{1,4})\s*(?:[.)\-:]\s*)?[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
+    // Compact keys: 1B, 1-B, or 1 B.
+    /^\s*(\d{1,4})\s*[-–—]?\s*([A-D])(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
   ];
   for (const pattern of patterns) {
     const match = line.match(pattern);
@@ -121,235 +104,7 @@ function answerEntries(line: string): Array<{ number: number; correct: string; e
   return [];
 }
 
-
-function isPdfLayoutNoise(line: ParsedTextLine, pageHeight: number): boolean {
-  const value = line.text.trim();
-  if (!value) return true;
-  if (line.y < 55 || line.y > pageHeight - 60) return true;
-  if (/^(?:mcq\s+answers?|quizosis\s+mcq\s+question\s+bank|locomotor|med\s*2'?s?)$/i.test(value)) return true;
-  const letters = value.replace(/[^A-Za-z]/g, '');
-  if (letters.length >= 4 && letters === letters.toUpperCase()) return true;
-  return false;
-}
-
-function parsePdfQuestionPrefix(line: ParsedTextLine): { printedNumber: number | null; text: string } | null {
-  if (line.x > 145) return null;
-  const match = line.text.match(/^\s*[\(\[\{]\s*(\d{1,3}|[il|])\s*[\)\]\}]?\s*(.*)$/i);
-  if (!match) return null;
-  const raw = match[1].toLowerCase();
-  const printedNumber = /^[0-9]+$/.test(raw) ? Number(raw) : 1;
-  return { printedNumber, text: (match[2] || '').trim() };
-}
-
-function findOptionMarkers(line: ParsedTextLine): Array<{ key: string; start: number; end: number; x: number }> {
-  const text = line.text;
-  const pattern = /(?:^|\s)(?:[\(\[\{]([A-E])o?[\)\]\}]|([A-E])\s*[).:\-])(?=\s|$)/gi;
-  const found: Array<{ key: string; start: number; end: number; x: number }> = [];
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text))) {
-    const leadingSpace = /^\s/.test(match[0]) ? 1 : 0;
-    const start = match.index + leadingSpace;
-    const end = pattern.lastIndex;
-    const key = String(match[1] || match[2] || '').toUpperCase();
-    let offset = 0, markerX = line.x;
-    for (const item of line.items) {
-      const itemStart = offset;
-      const itemEnd = itemStart + item.text.length;
-      if (start >= itemStart && start <= itemEnd) { markerX = item.x; break; }
-      offset = itemEnd + 1;
-    }
-    found.push({ key, start, end, x: markerX });
-  }
-  return found;
-}
-
-function normalizePdfOptionRecords(records: Array<{ key: string; text: string; x: number }>): {
-  options: Record<string, string>; hasExtraOptions: boolean; ambiguous: boolean;
-} {
-  const normalized = records.map(record => ({ ...record }));
-  const keys = normalized.map(record => record.key);
-  const unique = new Set(keys);
-  // This PDF's embedded font map occasionally exposes the printed "(a)" as "(e)".
-  // Normalize only the unambiguous four-label pattern E/B/C/D with no A present.
-  if (normalized.length === 4 && !unique.has('A') && ['B', 'C', 'D', 'E'].every(key => unique.has(key))) {
-    const firstE = normalized.find(record => record.key === 'E');
-    if (firstE) firstE.key = 'A';
-  }
-  // In this source, one printed "(d)" is encoded as "(a)". Correct only the
-  // exact four-marker A/B/C/A pattern; otherwise leave duplicate labels for review.
-  const after = normalized.map(record => record.key);
-  if (normalized.length === 4 && !after.includes('D') &&
-      ['A', 'B', 'C'].every(key => after.includes(key)) &&
-      after.filter(key => key === 'A').length === 2 && after[3] === 'A') {
-    normalized[3].key = 'D';
-  }
-
-  const options: Record<string, string> = {};
-  let ambiguous = false;
-  const normalizedTexts = new Set<string>();
-  for (const record of normalized) {
-    const normalizedText = record.text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').trim();
-    if (normalizedText && normalizedTexts.has(normalizedText)) ambiguous = true;
-    if (normalizedText) normalizedTexts.add(normalizedText);
-  }
-  for (const record of normalized) {
-    if (!['A', 'B', 'C', 'D', 'E'].includes(record.key)) { ambiguous = true; continue; }
-    if (options[record.key] !== undefined) { ambiguous = true; continue; }
-    options[record.key] = record.text.trim();
-  }
-  const hasExtraOptions = Object.keys(options).some(key => !['A', 'B', 'C', 'D'].includes(key));
-  return { options, hasExtraOptions, ambiguous };
-}
-
-function parsePdfLayoutMcqs(pages: ParsedTextPage[]) {
-  type WorkingQuestion = {
-    printedNumber: number | null;
-    questionParts: string[];
-    optionRecords: Array<{ key: string; text: string; x: number }>;
-    optionMode: boolean;
-    firstOptionX: number | null;
-    page: number | null;
-    excerptLines: string[];
-  };
-  const parsedQuestions: any[] = [];
-  const warnings: string[] = [];
-  const textualAnswers = new Map<number, ParsedAnswer>();
-  let readingAnswers = false;
-  let current: WorkingQuestion | null = null;
-  let pendingQuestionLines: string[] = [];
-
-  const finalize = () => {
-    if (!current) return;
-    const normalized = normalizePdfOptionRecords(current.optionRecords);
-    const optionKeys = ['A', 'B', 'C', 'D'];
-    const options = optionKeys.map(key => String(normalized.options[key] || '').trim());
-    const completeOptions = options.every(value => value.length > 0) &&
-      !normalized.hasExtraOptions && !normalized.ambiguous;
-    const question = current.questionParts.join(' ').replace(/\s+/g, ' ').trim();
-    if (question || current.optionRecords.length) {
-      const sequenceNumber = parsedQuestions.length + 1;
-      parsedQuestions.push({
-        number: sequenceNumber,
-        printedNumber: current.printedNumber,
-        sequenceNumber,
-        question,
-        options,
-        completeOptions,
-        hasExtraOptions: normalized.hasExtraOptions,
-        ambiguousOptions: normalized.ambiguous,
-        page: current.page,
-        excerpt: current.excerptLines.join(' ').slice(0, 1600),
-        sectionContext: '',
-        answer: null,
-      });
-      if (normalized.ambiguous) warnings.push(`السؤال رقم ${sequenceNumber}: علامات الاختيارات أو نصوصها متكررة أو غير متوافقة؛ يحتاج مراجعة قبل الاعتماد.`);
-    }
-    current = null;
-  };
-
-  const startQuestion = (line: ParsedTextLine, printedNumber: number | null, text: string, pageNo: number | null) => {
-    current = {
-      printedNumber,
-      questionParts: [...pendingQuestionLines, text].filter(Boolean),
-      optionRecords: [],
-      optionMode: false,
-      firstOptionX: null,
-      page: pageNo,
-      excerptLines: [...pendingQuestionLines, line.text],
-    };
-    pendingQuestionLines = [];
-  };
-
-  for (const page of pages) {
-    const pageHeight = page.height || 842;
-    let inVisualAnswerSection = false;
-    for (const line of page.lines || []) {
-      if (answerHeading(line.text)) {
-        finalize();
-        readingAnswers = true;
-        inVisualAnswerSection = true;
-        continue;
-      }
-      if (readingAnswers) {
-        const entries = answerEntries(line.text);
-        for (const entry of entries) {
-          textualAnswers.set(entry.number, {
-            correct: entry.correct,
-            explanation: entry.explanation,
-            reference: '',
-          });
-        }
-        continue;
-      }
-      if (inVisualAnswerSection || isPdfLayoutNoise(line, pageHeight)) continue;
-      const prefix = parsePdfQuestionPrefix(line);
-      if (prefix) {
-        finalize();
-        startQuestion(line, prefix.printedNumber, prefix.text, page.page);
-        continue;
-      }
-
-      const markers = findOptionMarkers(line);
-      if (markers.length) {
-        if (!current) startQuestion(line, null, '', page.page);
-        if (current) {
-          current.optionMode = true;
-          current.excerptLines.push(line.text);
-          for (let index = 0; index < markers.length; index++) {
-            const marker = markers[index];
-            const next = markers[index + 1];
-            const rawText = line.text.slice(marker.end, next ? next.start : line.text.length).trim();
-            current.optionRecords.push({ key: marker.key, text: rawText, x: marker.x });
-            if (current.firstOptionX === null || marker.x < current.firstOptionX) current.firstOptionX = marker.x;
-          }
-        }
-        continue;
-      }
-
-      if (!current) {
-        pendingQuestionLines.push(line.text);
-        continue;
-      }
-
-      if (current.optionMode) {
-        // In this book layout, question text starts at the left question margin;
-        // wrapped option text is indented after the option-label margin.
-        const questionMargin = (current.firstOptionX ?? line.x) + 6;
-        if (line.x <= questionMargin) {
-          finalize();
-          startQuestion(line, null, line.text, page.page);
-        } else {
-          const last = current.optionRecords[current.optionRecords.length - 1];
-          if (last) last.text = `${last.text} ${line.text}`.trim();
-          current.excerptLines.push(line.text);
-        }
-      } else {
-        current.questionParts.push(line.text);
-        current.excerptLines.push(line.text);
-      }
-    }
-  }
-  finalize();
-
-  const printedNumberCounts = new Map<number, number>();
-  for (const question of parsedQuestions) {
-    if (Number.isFinite(question.printedNumber)) {
-      const key = Number(question.printedNumber);
-      printedNumberCounts.set(key, (printedNumberCounts.get(key) || 0) + 1);
-    }
-  }
-  for (const question of parsedQuestions) {
-    const printed = Number(question.printedNumber);
-    if (Number.isFinite(printed) && printedNumberCounts.get(printed) === 1) {
-      question.answer = textualAnswers.get(printed) || null;
-    }
-  }
-
-  return { questions: parsedQuestions, warnings };
-}
-
 function parseReadyMcqs(pages: ParsedTextPage[]) {
-  if (pages.some(page => Array.isArray(page.lines) && page.lines.length)) return parsePdfLayoutMcqs(pages);
   const questionLines: Array<{ line: string; page: number | null }> = [];
   const answerLines: Array<{ line: string; page: number | null }> = [];
   for (const page of pages) {
@@ -357,7 +112,7 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
     for (const line of normalizeLines(page.text)) {
       if (answerHeading(line)) { inAnswers = true; continue; }
       const explicitPrefixedAnswer = /^(?:question|q)\s*(?:no\.?\s*)?#?\s*\d{1,4}\s*[:.)\-]\s*[\[(]?[A-D](?:[)\]]\s*.*|\s*$)/i.test(line);
-      const bareKeyOnly = /^\d{1,4}\s*[.)\-:]\s*[\[(]?[A-D][)\]]?\s*$/i.test(line);
+      const bareKeyOnly = /^\s*\d{1,4}\s*(?:[.)\-:]?\s*)?[\[(]?[A-D][)\]]?\s*$/i.test(line);
       if (inAnswers || explicitPrefixedAnswer || bareKeyOnly) {
         inAnswers = true;
         answerLines.push({ line, page: page.page });
@@ -463,8 +218,6 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
     const context = questionLines.slice(Math.max(0, start.index - 15), start.index).map(item => item.line).join(' ');
     parsedQuestions.push({
       number: start.number,
-      printedNumber: start.number,
-      sequenceNumber: parsedQuestions.length + 1,
       question,
       options: completeOptions ? optionKeys.map(key => options[key].trim()) : optionKeys.map(key => String(options[key] || '').trim()),
       completeOptions,
@@ -583,11 +336,16 @@ Deno.serve(async (req) => {
       // Optional answers detected from blue filled bubbles by the browser's local PDF renderer.
       // Never guess: accept only A-D values and only when the visual reader reports a unique mark.
       for (const q of parsed.questions as any[]) {
-        const visual = String(visualAnswerKey[String(q.sequenceNumber ?? q.number)] || '').toUpperCase();
-        if (/^[ABCD]$/.test(visual)) q.answer = { ...(q.answer || { explanation: '', reference: '' }), correct: visual };
+        const visual = String(visualAnswerKey[String(q.number)] || '').toUpperCase();
+        // Preserve the established text-based answer-key parser. The visual bubble
+        // reader is an additional fallback, not an override of an explicit text key.
+        const textAnswer = String(q.answer?.correct || '').toUpperCase();
+        if (!/^[ABCD]$/.test(textAnswer) && /^[ABCD]$/.test(visual)) {
+          q.answer = { ...(q.answer || { explanation: '', reference: '' }), correct: visual };
+        }
       }
       const warnings: string[] = [...(parsed.warnings || [])];
-      if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. تأكد من أن ملف PDF يحتوي على نص قابل للاستخراج.');
+      if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. جرّب أن يكون كل سؤال في سطر مستقل، والاختيارات في أسطر تبدأ بـ A) أو A. أو (A)، ثم B وC وD.');
       const allowed = lectures || [];
       // Import question text independently from answer-key recognition.
       // A missing/unclear answer must not discard an otherwise complete MCQ.
