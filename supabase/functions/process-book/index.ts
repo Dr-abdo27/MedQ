@@ -45,11 +45,18 @@ async function readPdfPages(bytes: Uint8Array): Promise<ParsedTextPage[]> {
     }
     rows.sort((a, b) => b.y - a.y || a.x - b.x);
     const lines: string[] = [];
-    let lastY: number | null = null;
+    // Group text items by a stable line baseline, not by the immediately
+    // preceding token. The old chained 3pt comparison split option markers
+    // away from their text (or merged neighboring columns) when PDF glyph
+    // baselines drifted slightly across spans.
+    let lineAnchorY: number | null = null;
     for (const item of rows) {
-      if (lastY === null || Math.abs(lastY - item.y) > 3) lines.push(item.text);
-      else lines[lines.length - 1] += ` ${item.text}`;
-      lastY = item.y;
+      if (lineAnchorY === null || Math.abs(lineAnchorY - item.y) > 4.5) {
+        lines.push(item.text);
+        lineAnchorY = item.y;
+      } else {
+        lines[lines.length - 1] += ` ${item.text}`;
+      }
     }
     pages.push({ page: pageNo, text: lines.join('\n') });
   }
@@ -79,9 +86,31 @@ function questionStart(line: string): { number: number; text: string } | null {
 }
 
 function optionStart(line: string): { key: string; text: string } | null {
-  const match = line.match(/^\s*(?:\(([A-E])o?\)|\[([A-E])\]|\{([A-E])o?\}|([A-E])\s*[).:\-])\s*(.*)$/i);
+  const match = line.match(/^\s*(?:[({]([A-E])o?[)}]|\[([A-E])\]|([A-E])\s*[).:\-])\s*(.*)$/i);
   if (!match) return null;
-  return { key: String(match[1] || match[2] || match[3] || match[4]).toUpperCase(), text: (match[5] || '').trim() };
+  return { key: String(match[1] || match[2] || match[3]).toUpperCase(), text: (match[4] || '').trim() };
+}
+
+// Split horizontally arranged MCQ choices on the same extracted PDF text line.
+// PDF text extraction may interleave two columns (A+C on one line, B+D on the next),
+// so each explicit option marker must start its own value instead of being appended
+// to the preceding option. Existing single-option/vertical parsing remains below.
+function inlineOptionSegments(line: string): Array<{ key: string; text: string }> {
+  // Labels may be misread by PDF fonts as mixed brackets, e.g. {c) or (d}.
+  // Keep a strict closing punctuation for bare A)/A. labels to avoid splitting prose.
+  const marker = /(?:[({]([A-E])o?[)}]|\[([A-E])\]|(?:^|\s)([A-E])\s*[).:\-])\s*/gi;
+  const found: Array<{ key: string; start: number; end: number }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = marker.exec(line)) !== null) {
+    const key = String(match[1] || match[2] || match[3] || '').toUpperCase();
+    if (!key) continue;
+    found.push({ key, start: match.index, end: marker.lastIndex });
+  }
+  if (found.length < 2) return [];
+  return found.map((item, index) => ({
+    key: item.key,
+    text: line.slice(item.end, found[index + 1]?.start ?? line.length).trim(),
+  }));
 }
 
 function answerHeading(line: string): boolean {
@@ -134,6 +163,11 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       return;
     }
     if (!starts.length) return;
+    const inlineKeys = inlineOptionSegments(item.line);
+    if (inlineKeys.length >= 2) {
+      inlineKeys.forEach(part => activeOptions.add(part.key));
+      return;
+    }
     const option = optionStart(item.line);
     if (option) { activeOptions.add(option.key); return; }
     // Some scanned books omit the number before the next question. Once four
@@ -197,10 +231,24 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
         if (localAnswer) localAnswer.explanation = `${localAnswer.explanation}${localAnswer.explanation ? ' ' : ''}${line.replace(/^\s*explanation\s*[:\-]\s*/i, '')}`.trim();
         continue;
       }
+      const inlineOptions = inlineOptionSegments(line);
+      if (inlineOptions.length >= 2) {
+        optionMode = true;
+        for (const part of inlineOptions) {
+          // If a PDF extraction repeats a label, preserve both text fragments
+          // instead of silently discarding one; later validation flags ambiguity.
+          options[part.key] = options[part.key]
+            ? `${options[part.key]} ${part.text}`.trim()
+            : part.text;
+        }
+        continue;
+      }
       const option = optionStart(line);
       if (option) {
         optionMode = true;
-        options[option.key] = option.text;
+        options[option.key] = options[option.key]
+          ? `${options[option.key]} ${option.text}`.trim()
+          : option.text;
       } else if (optionMode) {
         const last = ['A', 'B', 'C', 'D'].filter(key => options[key] !== undefined).at(-1);
         if (last) options[last] = `${options[last]} ${line}`.trim();
