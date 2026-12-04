@@ -217,3 +217,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .user-group-body:not([hidden]){display:block;animation:userGroupReveal .16s ease-out}
 @keyframes userGroupReveal{from{opacity:.65;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){.user-group-toggle{padding:11px 12px}.user-group-meta{gap:7px}}
+
+
+/* English medical content must remain left-to-right inside the Arabic RTL UI. */
+.live-question-card h3,
+.live-question-card .live-options button,
+.exam-review-options .exam-review-option,
+.favorite-question-card .medical-question,
+.favorite-question-card .favorite-options,
+.mistake-item .medical-question,
+.mistake-item .mistake-options {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.live-question-card h3 { text-align: left; }
+.live-question-card .live-options button { text-align: left; }
