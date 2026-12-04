@@ -603,7 +603,7 @@
       if(!confirm(confirmText))return;
       btn.disabled=true;
       let result;
-      try{result=await db.functions.invoke('admin-delete-user',{body:{user_id:userId}});}
+      try{result=await db.functions.invoke('clever-handler',{body:{user_id:userId}});}
       catch(e){btn.disabled=false;say('usersMessage',e.message||'تعذر الاتصال بخدمة حذف الحساب.',true);return;}
       btn.disabled=false;
       if(result.error){let message=result.error.message||'تعذر حذف الحساب.';try{const body=await result.error.context?.json();if(body?.error)message=body.error;}catch{}say('usersMessage',message,true);return;}
