@@ -45,18 +45,11 @@ async function readPdfPages(bytes: Uint8Array): Promise<ParsedTextPage[]> {
     }
     rows.sort((a, b) => b.y - a.y || a.x - b.x);
     const lines: string[] = [];
-    // Group text items by a stable line baseline, not by the immediately
-    // preceding token. The old chained 3pt comparison split option markers
-    // away from their text (or merged neighboring columns) when PDF glyph
-    // baselines drifted slightly across spans.
-    let lineAnchorY: number | null = null;
+    let lastY: number | null = null;
     for (const item of rows) {
-      if (lineAnchorY === null || Math.abs(lineAnchorY - item.y) > 4.5) {
-        lines.push(item.text);
-        lineAnchorY = item.y;
-      } else {
-        lines[lines.length - 1] += ` ${item.text}`;
-      }
+      if (lastY === null || Math.abs(lastY - item.y) > 3) lines.push(item.text);
+      else lines[lines.length - 1] += ` ${item.text}`;
+      lastY = item.y;
     }
     pages.push({ page: pageNo, text: lines.join('\n') });
   }
@@ -76,6 +69,7 @@ function questionStart(line: string): { number: number; text: string } | null {
     /^(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s*[:.)\-]\s*(.*)$/i,
     /^(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s+(.+)$/i,
     /^\(\s*(\d{1,4})\s*\)\s*[.:\-]?\s*(.*)$/,
+    /^[{\[]\s*(\d{1,4})\s*[}\]]\s*[.:\-]?\s*(.*)$/,
     /^(\d{1,4})\s*[.)\-:]\s*(.*)$/,
   ];
   for (const pattern of patterns) {
@@ -86,31 +80,9 @@ function questionStart(line: string): { number: number; text: string } | null {
 }
 
 function optionStart(line: string): { key: string; text: string } | null {
-  const match = line.match(/^\s*(?:[({]([A-E])o?[)}]|\[([A-E])\]|([A-E])\s*[).:\-])\s*(.*)$/i);
+  const match = line.match(/^\s*(?:\(([A-E])o?\)|\[([A-E])\]|\{([A-E])o?\}|([A-E])\s*[).:\-])\s*(.*)$/i);
   if (!match) return null;
-  return { key: String(match[1] || match[2] || match[3]).toUpperCase(), text: (match[4] || '').trim() };
-}
-
-// Split horizontally arranged MCQ choices on the same extracted PDF text line.
-// PDF text extraction may interleave two columns (A+C on one line, B+D on the next),
-// so each explicit option marker must start its own value instead of being appended
-// to the preceding option. Existing single-option/vertical parsing remains below.
-function inlineOptionSegments(line: string): Array<{ key: string; text: string }> {
-  // Labels may be misread by PDF fonts as mixed brackets, e.g. {c) or (d}.
-  // Keep a strict closing punctuation for bare A)/A. labels to avoid splitting prose.
-  const marker = /(?:[({]([A-E])o?[)}]|\[([A-E])\]|(?:^|\s)([A-E])\s*[).:\-])\s*/gi;
-  const found: Array<{ key: string; start: number; end: number }> = [];
-  let match: RegExpExecArray | null;
-  while ((match = marker.exec(line)) !== null) {
-    const key = String(match[1] || match[2] || match[3] || '').toUpperCase();
-    if (!key) continue;
-    found.push({ key, start: match.index, end: marker.lastIndex });
-  }
-  if (found.length < 2) return [];
-  return found.map((item, index) => ({
-    key: item.key,
-    text: line.slice(item.end, found[index + 1]?.start ?? line.length).trim(),
-  }));
+  return { key: String(match[1] || match[2] || match[3] || match[4]).toUpperCase(), text: (match[5] || '').trim() };
 }
 
 function answerHeading(line: string): boolean {
@@ -131,6 +103,46 @@ function answerEntries(line: string): Array<{ number: number; correct: string; e
     if (match) return [{ number: Number(match[1]), correct: match[2].toUpperCase(), explanation: (match[3] || '').trim() }];
   }
   return [];
+}
+
+// Split a physical line that holds several options ("A) x  B) y  C) z  D) w")
+// into one entry per option. Markers must run in order A,B,C,D so ordinary
+// text such as "vitamin A." is not cut. Text before the first marker is
+// returned as `stem` (question text that shares the line with option A).
+function splitInlineOptions(line: string): { stem: string; options: Array<{ key: string; text: string }> } | null {
+  const markerRe = /(?:^|[\s\u00a0])(?:\(([A-E])o?\)|\[([A-E])\]|\{([A-E])o?\}|([A-E])\s*[).:\-])(?=\s|$)/gi;
+  const found: Array<{ key: string; start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = markerRe.exec(line)) !== null) {
+    const key = String(m[1] || m[2] || m[3] || m[4]).toUpperCase();
+    const lead = m[0].length - m[0].trimStart().length;
+    found.push({ key, start: m.index + lead, end: m.index + m[0].length });
+  }
+  // Keep the longest in-order chain starting at the first usable marker.
+  const order = ['A', 'B', 'C', 'D', 'E'];
+  let chain: typeof found = [];
+  for (let i = 0; i < found.length; i++) {
+    const cand = [found[i]];
+    for (let j = i + 1; j < found.length; j++) {
+      const want = order[order.indexOf(cand[cand.length - 1].key) + 1];
+      if (found[j].key === want) cand.push(found[j]);
+    }
+    if (cand.length > chain.length) chain = cand;
+  }
+  if (chain.length < 2) {
+    // Two-column layouts print "(a) x   (c) y" on one line and "(b) x   (d) y" on the next,
+    // so letters are not in order. Accept bracketed markers only (never bare "A."),
+    // all distinct, at least two, and the line must start with a marker.
+    const bracketed = found.filter(f => /^[\s\u00a0]*[(\[{]/.test(line.slice(Math.max(0, f.start - 0), f.end)));
+    const keys = new Set(bracketed.map(f => f.key));
+    if (bracketed.length >= 2 && keys.size === bracketed.length && bracketed.every(f => f.key <= 'D') && /^\S{0,10}$/.test(line.slice(0, bracketed[0].start).trim())) chain = bracketed;
+  }
+  if (chain.length < 2) return null;
+  const options = chain.map((c, i) => ({
+    key: c.key,
+    text: line.slice(c.end, i + 1 < chain.length ? chain[i + 1].start : line.length).trim(),
+  }));
+  return { stem: line.slice(0, chain[0].start).trim(), options };
 }
 
 function parseReadyMcqs(pages: ParsedTextPage[]) {
@@ -160,14 +172,12 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       starts.push({ ...explicit, index });
       activeNumber = explicit.number;
       activeOptions = new Set<string>();
+      splitInlineOptions(explicit.text)?.options.forEach(o => activeOptions.add(o.key));
       return;
     }
     if (!starts.length) return;
-    const inlineKeys = inlineOptionSegments(item.line);
-    if (inlineKeys.length >= 2) {
-      inlineKeys.forEach(part => activeOptions.add(part.key));
-      return;
-    }
+    const inlineSplit = splitInlineOptions(item.line);
+    if (inlineSplit) { inlineSplit.options.forEach(o => activeOptions.add(o.key)); return; }
     const option = optionStart(item.line);
     if (option) { activeOptions.add(option.key); return; }
     // Some scanned books omit the number before the next question. Once four
@@ -219,6 +229,13 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
     const questionParts: string[] = [start.text];
     let optionMode = false;
     let localAnswer: ParsedAnswer | null = null;
+    // Question text and its options can share the first line.
+    const startInline = splitInlineOptions(start.text);
+    if (startInline) {
+      questionParts[0] = startInline.stem;
+      optionMode = true;
+      for (const o of startInline.options) options[o.key] = o.text;
+    }
 
     for (const item of block.slice(1)) {
       const line = item.line;
@@ -231,24 +248,17 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
         if (localAnswer) localAnswer.explanation = `${localAnswer.explanation}${localAnswer.explanation ? ' ' : ''}${line.replace(/^\s*explanation\s*[:\-]\s*/i, '')}`.trim();
         continue;
       }
-      const inlineOptions = inlineOptionSegments(line);
-      if (inlineOptions.length >= 2) {
+      const inline = splitInlineOptions(line);
+      if (inline) {
+        if (inline.stem && !optionMode) questionParts.push(inline.stem);
         optionMode = true;
-        for (const part of inlineOptions) {
-          // If a PDF extraction repeats a label, preserve both text fragments
-          // instead of silently discarding one; later validation flags ambiguity.
-          options[part.key] = options[part.key]
-            ? `${options[part.key]} ${part.text}`.trim()
-            : part.text;
-        }
+        for (const o of inline.options) options[o.key] = o.text;
         continue;
       }
       const option = optionStart(line);
       if (option) {
         optionMode = true;
-        options[option.key] = options[option.key]
-          ? `${options[option.key]} ${option.text}`.trim()
-          : option.text;
+        options[option.key] = option.text;
       } else if (optionMode) {
         const last = ['A', 'B', 'C', 'D'].filter(key => options[key] !== undefined).at(-1);
         if (last) options[last] = `${options[last]} ${line}`.trim();
@@ -412,8 +422,16 @@ Deno.serve(async (req) => {
         return true;
       });
       const publicationMode=job.publication_mode==='auto'?'auto':'review';
-      let insertedCount=0, duplicateCount=0, missingAnswerCount=0, incompleteOptionsCount=0;
-      const existingQuestionCache=new Map<string,Set<string>>();
+      let insertedCount=0, duplicateCount=0, missingAnswerCount=0, incompleteOptionsCount=0, backfilledKeyCount=0;
+      const existingQuestionCache=new Map<string,Map<string,number>>();
+      // Save an answer key as a letter, retrying as a numeric index (0-3) for
+      // databases whose question_keys.correct_option column is numeric.
+      const insertAnswerKey=async(questionId:number,letter:string,explanation:string|null)=>{
+        const first=await admin.from('question_keys').insert({question_id:questionId,correct_option:letter,explanation});
+        if(!first.error) return {ok:true,error:''};
+        const second=await admin.from('question_keys').insert({question_id:questionId,correct_option:String('ABCD'.indexOf(letter)),explanation});
+        return second.error?{ok:false,error:second.error.message}:{ok:true,error:''};
+      };
       const normalizeQuestion=(value:string)=>String(value||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
       for (const q of eligible) {
         let lecture:any=null;
@@ -429,12 +447,29 @@ Deno.serve(async (req) => {
         const normalized=normalizeQuestion(q.question);
         const lectureCacheKey=String(lecture.id);
         if(!existingQuestionCache.has(lectureCacheKey)){
-          const {data:existingRows,error:dupError}=await admin.from('questions').select('question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
+          const {data:existingRows,error:dupError}=await admin.from('questions').select('id,question_text').eq('lecture_id',Number(lecture.id)).limit(5000);
           if(dupError) throw new Error(`Duplicate check failed: ${dupError.message}`);
-          existingQuestionCache.set(lectureCacheKey,new Set((existingRows||[]).map((r:any)=>normalizeQuestion(r.question_text)).filter(Boolean)));
+          const byNormalized=new Map<string,number>();
+          for(const r of existingRows||[]){const key=normalizeQuestion(r.question_text);if(key&&!byNormalized.has(key))byNormalized.set(key,Number(r.id));}
+          existingQuestionCache.set(lectureCacheKey,byNormalized);
         }
         const knownQuestions=existingQuestionCache.get(lectureCacheKey)!;
-        if(normalized && knownQuestions.has(normalized)){duplicateCount++;continue;}
+        if(normalized && knownQuestions.has(normalized)){
+          duplicateCount++;
+          // A question saved by an older import may exist without its answer key.
+          // When the same question is parsed again with a readable key, backfill it.
+          const dupLetter=['A','B','C','D'].includes(String(q.answer?.correct||'').toUpperCase())?String(q.answer.correct).toUpperCase():'';
+          const existingId=knownQuestions.get(normalized);
+          if(dupLetter&&existingId){
+            const {data:existingKey}=await admin.from('question_keys').select('question_id').eq('question_id',existingId).maybeSingle();
+            if(!existingKey){
+              const backfill=await insertAnswerKey(existingId,dupLetter,null);
+              if(backfill.ok) backfilledKeyCount++;
+              else warnings.push(`السؤال رقم ${q.number}: موجود مسبقًا وتعذر حفظ مفتاح إجابته مرة أخرى. ${backfill.error}`);
+            }
+          }
+          continue;
+        }
         const completeOptions=q.completeOptions===true && q.options.every((option:string)=>typeof option==='string' && option.trim().length>0);
         if(!completeOptions){
           const missing=['A','B','C','D'].filter((key,index)=>!String(q.options[index]||'').trim());
@@ -457,8 +492,8 @@ Deno.serve(async (req) => {
         if(insertError||!inserted) throw new Error(`Question insert failed: ${insertError?.message||'unknown error'}`);
         let answerKeySaved=false;
         if(hasAnswer){
-          const {error:keyError}=await admin.from('question_keys').insert({question_id:inserted.id,correct_option:String(q.answer.correct).toUpperCase(),explanation:explanation||null});
-          if(keyError){warnings.push(`السؤال رقم ${q.number}: تم حفظ السؤال لكن تعذر حفظ مفتاح إجابته؛ راجعه يدويًا. ${keyError.message}`);missingAnswerCount++;}
+          const keySave=await insertAnswerKey(inserted.id,String(q.answer.correct).toUpperCase(),explanation||null);
+          if(!keySave.ok){warnings.push(`السؤال رقم ${q.number}: تم حفظ السؤال لكن تعذر حفظ مفتاح إجابته؛ راجعه يدويًا. ${keySave.error}`);missingAnswerCount++;}
           else answerKeySaved=true;
         } else {
           warnings.push(`السؤال رقم ${q.number}: تم حفظ السؤال والاختيارات، لكن الإجابة غير واضحة؛ أكملها يدويًا من مراجعة الأدمن.`);
@@ -471,10 +506,10 @@ Deno.serve(async (req) => {
           if(publishError) throw new Error(`Question was extracted with its answer key but could not be auto-published: ${publishError.message}`);
         }
         insertedCount++;
-        if(normalized) knownQuestions.add(normalized);
+        if(normalized) knownQuestions.set(normalized,Number(inserted.id));
       }
       if(!insertedCount && !duplicateCount) throw new Error(`لم يتم استيراد أي سؤال مكتمل النص والاختيارات. ${warnings.slice(0,12).join(' | ')}`);
-      const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر، ويوجد ${missingAnswerCount} سؤالًا يحتاج مراجعة الإجابة و${incompleteOptionsCount} سؤالًا يحتاج استكمال الاختيارات. ${publicationMode==='auto'?'تم نشر الأسئلة التي اكتمل مفتاح إجابتها فقط، وبقيت الأسئلة الأخرى قيد المراجعة.':'تم إرسال الأسئلة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
+      const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر${backfilledKeyCount?`، وتم استكمال مفتاح الإجابة لـ${backfilledKeyCount} سؤالًا محفوظًا مسبقًا بدون مفتاح`:''}، ويوجد ${missingAnswerCount} سؤالًا يحتاج مراجعة الإجابة و${incompleteOptionsCount} سؤالًا يحتاج استكمال الاختيارات. ${publicationMode==='auto'?'تم نشر الأسئلة التي اكتمل مفتاح إجابتها فقط، وبقيت الأسئلة الأخرى قيد المراجعة.':'تم إرسال الأسئلة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
       await admin.from('book_upload_jobs').update({processing_status:'completed',processing_notes:note,updated_at:new Date().toISOString()}).eq('id',jobId);
       return json({success:true,generated_count:insertedCount,duplicate_count:duplicateCount,publication_mode:publicationMode,warnings,note});
     }
