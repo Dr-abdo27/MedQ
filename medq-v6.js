@@ -353,7 +353,7 @@
     await setupInvitationAdmin();await loadAdminUsers();$('refreshUsers')?.addEventListener('click',loadAdminUsers);$('usersSearch')?.addEventListener('input',renderAdminUsers);
     const {data:adminUsers}=await db.rpc('admin_list_users');
     if($('adminStudentSelect'))$('adminStudentSelect').innerHTML='<option value="">اختر الطالب</option>'+(adminUsers||[]).filter(x=>x.role!=='admin').map(x=>`<option value="${x.user_id}">${esc(x.full_name||'Student')} · ${esc(semesters.find(s=>s.id===x.semester_id)?.name||'بدون سمستر')}</option>`).join('');
-    $('assignStudentSemester')?.addEventListener('click',async()=>{const id=$('adminStudentSelect').value,semester_id=$('adminStudentSemester').value;if(!id){say('adminStudentMessage','اختر الطالب.',true);return;}const {error}=await db.rpc('admin_assign_student_semester',{p_user_id:id,p_semester_id:semester_id});say('adminStudentMessage',error?error.message:'تم تحديث سمستر الطالب.',!!error);if(!error){await loadAdminUsers();const {data:updatedUsers}=await db.rpc('admin_list_users');if($('adminStudentSelect'))$('adminStudentSelect').innerHTML='<option value="">اختر الطالب</option>'+(updatedUsers||[]).filter(x=>x.role!=='admin').map(x=>`<option value="${x.user_id}">${esc(x.full_name||'Student')} · ${esc(semesters.find(s=>s.id===x.semester_id)?.name||'بدون سمستر')}</option>`).join('');$('adminStudentSelect').value=id;}});
+    $('assignStudentSemester')?.addEventListener('click',async()=>{const id=$('adminStudentSelect').value,semester_id=$('adminStudentSemester').value;if(!id){say('adminStudentMessage','اختر الطالب.',true);return;}const {error}=await db.rpc('admin_assign_student_semester',{p_user_id:id,p_semester_id:semester_id});say('adminStudentMessage',error?error.message:'تم تحديث سمستر الطالب.',!!error);if(!error){await loadAdminUsers();}});
     $('assignSubjectSemester')?.addEventListener('click',async()=>{const subjectId=$('adminSubjectSelect').value,semester_id=$('adminSemester').value;if(!subjectId){say('adminCatalogMessage','اختر المادة أولًا.',true);return;}const {error}=await db.from('subjects').update({semester_id}).eq('id',subjectId);if(error){say('adminCatalogMessage',error.message,true);return;}say('adminCatalogMessage','تم إسناد المادة للسمستر.');await loadCatalog();fillAdminSubjectSelects();});
     const createSubjectButton=$('createSubject');
     if(createSubjectButton&&!createSubjectButton.dataset.medqBound){
@@ -589,17 +589,18 @@
     const en=document.documentElement.lang==='en';
     const query=String($('usersSearch')?.value||'').trim().toLowerCase();
     const filtered=cachedAdminUsers.filter(u=>!query||String(u.full_name||'').toLowerCase().includes(query)||String(u.email||'').toLowerCase().includes(query));
-    const admins=filtered.filter(u=>u.role==='admin'),students=filtered.filter(u=>u.role!=='admin');
-    const renderGroup=(title,rows)=>`<section class="user-group"><h3>${title} (${rows.length})</h3>${rows.map(u=>{const self=u.user_id===currentAdminUserId;return `<div class="admin-user-row"><div><b>${esc(u.full_name||(en?'No name':'بدون اسم'))}</b><small>${esc(u.email||(en?'No email':'لا يوجد بريد'))}</small></div><div class="admin-user-actions"><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role==='admin'}" ${u.role==='admin'&&self?`disabled title="${en?'You cannot remove your own admin role':'لا يمكنك إلغاء صلاحيتك بنفسك'}"`:''}>${u.role==='admin'?'ON · '+(en?'Admin':'مسؤول'):'OFF · '+(en?'Student':'طالب')}</button><button type="button" class="delete-user-btn" data-delete-user="${u.user_id}" ${self||u.role==='admin'?`disabled title="${self?(en?'You cannot delete your current account':'لا يمكنك حذف الحساب الذي تستخدمه'):(en?'Remove admin role before deleting this account':'ألغِ صلاحية الأدمن أولًا قبل حذف الحساب')}"`:''} aria-label="${en?'Delete account':'حذف الحساب'}" title="${en?'Delete account':'حذف الحساب'}"><span aria-hidden="true">&#128465;</span></button></div></div>`}).join('')||`<p class="muted">${en?'No accounts in this group.':'لا توجد حسابات في هذه المجموعة.'}</p>`}</section>`;
-    const studentGroups=semesters
-      .slice()
-      .sort((a,b)=>Number(a.semester_number||0)-Number(b.semester_number||0))
-      .map(semester=>({id:String(semester.id),title:semester.name||((en?'Semester ':'السمستر ')+semester.semester_number),rows:students.filter(u=>String(u.semester_id||'')===String(semester.id))}));
-    const assignedIds=new Set(studentGroups.map(group=>group.id));
-    const noSemester=students.filter(u=>!u.semester_id||!assignedIds.has(String(u.semester_id)));
-    const studentMarkup=studentGroups.map(group=>renderGroup(group.title,group.rows)).join('')+
-      (noSemester.length?renderGroup(en?'No semester assigned':'بدون سمستر',noSemester):'');
-    root.innerHTML=renderGroup(en?'Administrators':'المسؤولون',admins)+studentMarkup;
+    const admins=filtered.filter(u=>u.role==='admin');
+    const students=filtered.filter(u=>u.role!=='admin');
+    const renderRows=rows=>rows.map(u=>{
+      const self=u.user_id===currentAdminUserId;
+      return `<div class="admin-user-row"><div class="admin-user-identity"><b>${esc(u.full_name||(en?'No name':'بدون اسم'))}</b><small>${esc(u.email||(en?'No email':'لا يوجد بريد'))}</small></div><div class="admin-user-actions"><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role==='admin'}" ${u.role==='admin'&&self?`disabled title="${en?'You cannot remove your own admin role':'لا يمكنك إلغاء صلاحيتك بنفسك'}"`:''}>${u.role==='admin'?'ON · '+(en?'Admin':'مسؤول'):'OFF · '+(en?'Student':'طالب')}</button><button type="button" class="delete-user-btn" data-delete-user="${u.user_id}" ${self||u.role==='admin'?`disabled title="${self?(en?'You cannot delete your current account':'لا يمكنك حذف الحساب الذي تستخدمه'):(en?'Remove admin role before deleting this account':'ألغِ صلاحية الأدمن أولًا قبل حذف الحساب')}"`:''} aria-label="${en?'Delete account':'حذف الحساب'}" title="${en?'Delete account':'حذف الحساب'}"><span aria-hidden="true">&#128465;</span></button></div></div>`;
+    }).join('');
+    const renderGroup=(title,rows,kind='semester',groupKey='')=>{const bodyId=`users-group-${kind}-${String(groupKey||'all').replace(/[^a-zA-Z0-9_-]/g,'-')}`;return `<section class="user-group user-group-${kind}"><button type="button" class="user-group-toggle" data-toggle-user-group aria-expanded="false" aria-controls="${bodyId}"><span class="user-group-title">${title}</span><span class="user-group-meta"><span class="user-group-count">${rows.length}</span><span class="user-group-chevron" aria-hidden="true">⌄</span></span></button><div class="user-group-body" id="${bodyId}" hidden>${renderRows(rows)||`<p class="user-group-empty">${en?'No accounts in this group.':'لا يوجد طلاب في هذه المجموعة حاليًا.'}</p>`}</div></section>`;};
+    const semesterGroups=(semesters||[]).slice().sort((a,b)=>Number(a.semester_number)-Number(b.semester_number)).map(sem=>renderGroup(esc(sem.name||((en?'Semester ':'السمستر ')+sem.semester_number)),students.filter(u=>String(u.semester_id||'')===String(sem.id)),'semester',sem.id));
+    const knownSemesterIds=new Set((semesters||[]).map(s=>String(s.id)));
+    const unassigned=students.filter(u=>!u.semester_id||!knownSemesterIds.has(String(u.semester_id)));
+    root.innerHTML=`<div class="users-groups-wrap">${renderGroup(en?'Administrators':'المسؤولون',admins,'admins','admins')}<div class="users-semesters-heading">${en?'Students by semester':'الطلاب حسب السمستر'}</div>${semesterGroups.join('')}${unassigned.length?renderGroup(en?'No semester assigned':'بدون سمستر محدد',unassigned,'unassigned','unassigned'):''}</div>`;
+    root.querySelectorAll('[data-toggle-user-group]').forEach(toggle=>toggle.addEventListener('click',()=>{const body=$(toggle.getAttribute('aria-controls'));if(!body)return;const willOpen=body.hidden;body.hidden=!willOpen;toggle.setAttribute('aria-expanded',String(willOpen));toggle.classList.toggle('is-open',willOpen);}));
     root.querySelectorAll('[data-delete-user]').forEach(btn=>btn.addEventListener('click',async()=>{
       const userId=btn.dataset.deleteUser;
       const target=cachedAdminUsers.find(u=>u.user_id===userId);
@@ -611,7 +612,7 @@
       if(!confirm(confirmText))return;
       btn.disabled=true;
       let result;
-      try{result=await db.functions.invoke('admin-delete-user',{body:{user_id:userId}});}
+      try{result=await db.functions.invoke('clever-handler',{body:{user_id:userId}});}
       catch(e){btn.disabled=false;say('usersMessage',e.message||'تعذر الاتصال بخدمة حذف الحساب.',true);return;}
       btn.disabled=false;
       if(result.error){let message=result.error.message||'تعذر حذف الحساب.';try{const body=await result.error.context?.json();if(body?.error)message=body.error;}catch{}say('usersMessage',message,true);return;}
@@ -627,7 +628,7 @@
       const {error}=await db.rpc('admin_set_user_admin',{p_user_id:userId,p_make_admin:makeAdmin});
       btn.disabled=false;
       if(error){say('usersMessage',error.message,true);return;}
-      say('usersMessage',makeAdmin?(en?'Account promoted to administrator.':'تمت ترقية الحساب إلى مسؤول.'):(en?'Administrator access removed.':'تم إلغاء صلاحية المسؤول.'));
+      say('usersMessage',makeAdmin?(en?'Account promoted to administrator.':'تمت ترقية الحساب إلى مسؤول.'):(en?'Administrator access removed.':'تم إلغاء صلاحية المسؤول لهذا الحساب.'));
       await loadAdminUsers();
     }));
   }

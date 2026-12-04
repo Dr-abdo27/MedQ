@@ -188,3 +188,32 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 /* Admin semester controls: ensure visible and usable in both language directions */
 #adminGlobalSemester:not([hidden]){display:inline-block!important;min-width:112px;max-width:180px}
 #adminSemester{display:block!important;opacity:1!important;pointer-events:auto!important}
+
+/* Users page: calm, consistent semester groups with readable names */
+.users-groups-wrap{display:grid;gap:14px}
+.users-semesters-heading{font-size:13px;font-weight:800;color:#38536d;padding:8px 2px 0}
+.user-group{margin:0;background:#fff;border:1px solid #e3ebf3;border-radius:13px;overflow:hidden;box-shadow:0 4px 16px rgba(20,47,73,.045)}
+.user-group h3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:12px 15px;background:#edf4fa;border:0;border-inline-start:4px solid #2878b9;color:#244b6a;font-size:13px;font-weight:800}
+.user-group-admins h3{background:#eef5f8;border-inline-start-color:#2878b9}
+.user-group-count{display:inline-flex;align-items:center;justify-content:center;min-width:27px;height:25px;padding:0 8px;border-radius:20px;background:#fff;color:#24577d;border:1px solid #d4e2ee;font:800 11px Inter,sans-serif}
+.user-group-body{padding:2px 15px 8px}
+.admin-user-row{padding:13px 2px;border-bottom:1px solid #edf1f5}
+.admin-user-row:last-child{border-bottom:0}
+.admin-user-identity b{font-size:13px!important;font-weight:800;color:#173b59!important;line-height:1.6}
+.admin-user-identity small{font-size:11px!important;color:#687d91!important;line-height:1.5}
+.user-group-empty{margin:0;padding:12px 2px;color:#8999a8;font-size:11px}
+@media(max-width:600px){.user-group h3{padding:11px 12px}.user-group-body{padding-inline:12px}.admin-user-row{grid-template-columns:minmax(0,1fr);gap:9px}.admin-user-actions{justify-self:start}}
+
+
+/* Collapsible user groups: open a semester only when its header is selected */
+.user-group-toggle{appearance:none;-webkit-appearance:none;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:12px 15px;border:0;border-inline-start:4px solid #2878b9;border-radius:0;background:#edf4fa;color:#244b6a;text-align:start;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.user-group-toggle:focus-visible{outline:2px solid #2878b9;outline-offset:-3px}
+.user-group-title{min-width:0}
+.user-group-meta{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto}
+.user-group-chevron{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;background:#dceaf5;color:#24577d;font-size:17px;line-height:1;transition:transform .18s ease}
+.user-group-toggle.is-open .user-group-chevron{transform:rotate(180deg)}
+.user-group-admins .user-group-toggle{background:#eef5f8;border-inline-start-color:#2878b9}
+.user-group-body[hidden]{display:none!important}
+.user-group-body:not([hidden]){display:block;animation:userGroupReveal .16s ease-out}
+@keyframes userGroupReveal{from{opacity:.65;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){.user-group-toggle{padding:11px 12px}.user-group-meta{gap:7px}}
