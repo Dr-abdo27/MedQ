@@ -15,8 +15,29 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type ParsedTextPage = { page: number | null; text: string };
 type ParsedAnswer = { correct: string; explanation: string; reference: string };
 
+function repairSplitEnglishLigatures(text: string): string {
+  // PDF text extraction can expose a ligature as a separate text item, e.g.
+  // "de fi ned" or "di ff erent". Repair only known split-word patterns;
+  // do not globally join adjacent English words (which can corrupt meaning).
+  const repairs: Array<[RegExp, string]> = [
+    [/\bde\s+fi\s+ned\b/gi, 'defined'],
+    [/\bdi\s+ff\s+erent\b/gi, 'different'],
+    [/\bdif\s+fi\s+cult\b/gi, 'difficult'],
+    [/\bef\s+fi\s+cient\b/gi, 'efficient'],
+    [/\bsuf\s+fi\s+cient\b/gi, 'sufficient'],
+    [/\bof\s+fi\s+ce\b/gi, 'office'],
+    [/\bin\s+fl\s+ammation\b/gi, 'inflammation'],
+    [/\bin\s+fl\s+uence\b/gi, 'influence'],
+    [/\bre\s+fl\s+ex\b/gi, 'reflex'],
+    [/\bre\s+fl\s+ection\b/gi, 'reflection'],
+  ];
+  let repaired = text;
+  for (const [pattern, replacement] of repairs) repaired = repaired.replace(pattern, replacement);
+  return repaired;
+}
+
 function normalizeLines(text: string): string[] {
-  return text
+  return repairSplitEnglishLigatures(text)
     .replace(/\u00a0/g, ' ')
     .replace(/[\t ]+/g, ' ')
     .replace(/\u2010|\u2011|\u2012|\u2013|\u2014/g, '-')
@@ -90,19 +111,29 @@ function answerHeading(line: string): boolean {
 }
 
 function answerEntries(line: string): Array<{ number: number; correct: string; explanation: string }> {
-  const patterns = [
-    // Explicit labels: Q1: B, Question 1 - (B), etc.
-    /^\s*(?:question|q)\s*(?:no\.?\s*)?#?\s*(\d{1,4})\s*[:.)\-]?\s*[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
-    // Numbered legacy layouts: 1. B, 1) B, 1: (B), 1 (B), 1 [B], 1 - B.
-    /^\s*(\d{1,4})\s*(?:[.)\-:]\s*)?[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
-    // Compact keys: 1B, 1-B, or 1 B.
-    /^\s*(\d{1,4})\s*[-–—]?\s*([A-D])(?:\s*[:.\-]\s*|\s+)?(.*)$/i,
-  ];
-  for (const pattern of patterns) {
-    const match = line.match(pattern);
-    if (match) return [{ number: Number(match[1]), correct: match[2].toUpperCase(), explanation: (match[3] || '').trim() }];
+  // Scan every number/letter pair on the line, not just the first one.
+  // Supported examples: 1. B, 1 (B), 1-B, 1B, Q1: B, and compact rows
+  // such as "1. B  2. A  3. C" or "1B 2A 3C".
+  const pairPattern = /(^|[\s,;|])(?:(?:question|q)\s*(?:no\.?\s*)?#?\s*)?(\d{1,4})\s*(?:[.)\-:]\s*|\s*)[\[(]?([A-D])[\])]?(?=$|[\s,;|])/gi;
+  const matches: Array<{ start: number; end: number; number: number; correct: string }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = pairPattern.exec(line)) !== null) {
+    const leading = match[1]?.length || 0;
+    const start = match.index + leading;
+    matches.push({
+      start,
+      end: match.index + match[0].length,
+      number: Number(match[2]),
+      correct: match[3].toUpperCase(),
+    });
+    if (pairPattern.lastIndex <= match.index) pairPattern.lastIndex = match.index + 1;
   }
-  return [];
+  return matches.map((entry, index) => {
+    const next = matches[index + 1];
+    const explanation = line.slice(entry.end, next ? next.start : line.length)
+      .replace(/^[\s,;|]+|[\s,;|]+$/g, '').trim();
+    return { number: entry.number, correct: entry.correct, explanation };
+  });
 }
 
 // Split a physical line that holds several options ("A) x  B) y  C) z  D) w")
@@ -198,16 +229,17 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
     const line = item.line.trim();
     const entries = answerEntries(line);
     if (entries.length) {
-      const entry = entries[0];
-      const refMatch = entry.explanation.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
-      const parsed: ParsedAnswer = {
-        correct: entry.correct,
-        explanation: entry.explanation.replace(/\s*\[?reference\s*:.*/i, '').trim(),
-        reference: refMatch?.[1]?.trim() || '',
-      };
-      globalAnswerMap.set(entry.number, parsed);
-      answerMap.set(`${item.page ?? 'global'}:${entry.number}`, parsed);
-      currentAnswer = { number: entry.number, page: item.page };
+      for (const entry of entries) {
+        const refMatch = entry.explanation.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
+        const parsed: ParsedAnswer = {
+          correct: entry.correct,
+          explanation: entry.explanation.replace(/\s*\[?reference\s*:.*/i, '').trim(),
+          reference: refMatch?.[1]?.trim() || '',
+        };
+        globalAnswerMap.set(entry.number, parsed);
+        answerMap.set(`${item.page ?? 'global'}:${entry.number}`, parsed);
+        currentAnswer = { number: entry.number, page: item.page };
+      }
       continue;
     }
     if (currentAnswer) {
