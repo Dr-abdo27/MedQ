@@ -1,11 +1,11 @@
-const CACHE_NAME = "medq-shell-v6";
+const CACHE_NAME = "medq-shell-v6-mobile-20261205-03";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./auth.js",
-  "./medq-v6.js?v=20261204-01",
+  "./medq-v6.js?v=20261205-mobile-layout-03",
   "./answer-key-reader.js?v=20261203-01",
   "./manifest.webmanifest",
   "./icons/icon-192.png",

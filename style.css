@@ -233,3 +233,258 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 }
 .live-question-card h3 { text-align: left; }
 .live-question-card .live-options button { text-align: left; }
+
+/* MedQ mobile layout stabilization — authoritative overrides for the older rules above. */
+html, body { width:100%; min-width:0; max-width:100%; }
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; scroll-padding-top:12px; }
+body { overflow-x:hidden; overscroll-behavior-x:none; }
+.app-shell { width:100%; min-width:0; overflow:clip; }
+.main { min-width:0; width:auto; max-width:none; }
+.topbar, .top-actions, .page, .panel, .stat-card, .subject-card { min-width:0; }
+img, svg, video, canvas { max-width:100%; }
+
+.mobile-sidebar-backdrop { display:none; }
+@media (max-width:760px) {
+  .main, html[dir="rtl"] .main, html[dir="ltr"] .main, html[lang="en"] .main {
+    margin:0 !important;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    padding:0 12px;
+    position:relative;
+    z-index:auto;
+  }
+  .topbar {
+    position:relative;
+    height:auto;
+    min-height:62px;
+    padding:9px 0;
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:center;
+    gap:8px;
+    overflow:visible;
+  }
+  .mobile-menu {
+    display:inline-grid !important;
+    place-items:center;
+    flex:0 0 40px;
+    width:40px;
+    height:40px;
+    padding:0;
+    border:1px solid var(--line);
+    border-radius:11px;
+    background:#fff;
+    color:#40566f;
+    position:relative;
+    z-index:2;
+    touch-action:manipulation;
+  }
+  .desktop-sidebar-toggle { display:none !important; }
+  .breadcrumb { display:none !important; }
+  .top-actions { flex:1 1 auto; min-width:0; gap:6px; }
+  .searchbox { flex:1 1 90px; width:auto; min-width:0; max-width:none; height:38px; }
+  .searchbox input { min-width:0; width:100%; font-size:11px; }
+  .top-actions .icon-btn, .top-actions .avatar { display:none !important; }
+  .language { flex:0 0 auto; max-width:92px; min-width:0; padding:7px 5px; font-size:10px; }
+  #adminGlobalSemester:not([hidden]) { flex:0 1 120px; width:120px; min-width:0; max-width:120px; font-size:10px; }
+
+  /* A fixed off-canvas drawer, never part of the document's scroll width. */
+  .sidebar, html[dir="rtl"] .sidebar, html[dir="ltr"] .sidebar, html[lang="en"] .sidebar {
+    position:fixed !important;
+    top:0 !important;
+    bottom:0 !important;
+    left:auto !important;
+    right:auto !important;
+    inset-inline-start:0 !important;
+    inset-inline-end:auto !important;
+    width:min(300px, 88vw) !important;
+    height:100vh !important;
+    height:100dvh !important;
+    max-height:100vh !important;
+    max-height:100dvh !important;
+    padding:20px 15px calc(16px + env(safe-area-inset-bottom)) !important;
+    overflow:hidden !important;
+    display:flex !important;
+    flex-direction:column !important;
+    z-index:1100 !important;
+    visibility:hidden;
+    pointer-events:none;
+    transform:translate3d(110%,0,0) !important;
+    transition:transform .24s cubic-bezier(.2,.75,.25,1), visibility 0s linear .24s !important;
+    box-shadow:-12px 0 32px rgba(7,20,38,.16);
+    backface-visibility:hidden;
+  }
+  html[dir="ltr"] .sidebar, html[lang="en"] .sidebar {
+    transform:translate3d(-110%,0,0) !important;
+    box-shadow:12px 0 32px rgba(7,20,38,.16);
+  }
+  .sidebar.open, body.mobile-sidebar-open .sidebar {
+    visibility:visible !important;
+    pointer-events:auto !important;
+    transform:translate3d(0,0,0) !important;
+    transition:transform .24s cubic-bezier(.2,.75,.25,1), visibility 0s !important;
+  }
+  .sidebar .brand { flex:0 0 auto; padding:0 48px 20px 8px !important; }
+  html[dir="ltr"] .sidebar .brand, html[lang="en"] .sidebar .brand { padding:0 8px 20px 48px !important; }
+  .sidebar-close {
+    display:grid !important;
+    place-items:center;
+    position:absolute !important;
+    top:calc(12px + env(safe-area-inset-top)) !important;
+    inset-inline-start:12px !important;
+    inset-inline-end:auto !important;
+    width:38px !important;
+    height:38px !important;
+    border:1px solid rgba(255,255,255,.2) !important;
+    border-radius:11px !important;
+    background:rgba(255,255,255,.1) !important;
+    color:#fff !important;
+    font-size:25px !important;
+    line-height:1 !important;
+    z-index:5 !important;
+    touch-action:manipulation;
+  }
+  .sidebar nav {
+    flex:1 1 auto !important;
+    min-height:0 !important;
+    overflow-y:auto !important;
+    overflow-x:hidden !important;
+    padding:0 0 12px;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+  }
+  .sidebar-bottom { flex:0 0 auto; margin-top:12px !important; }
+  .mobile-sidebar-backdrop {
+    display:block;
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    padding:0;
+    margin:0;
+    border:0;
+    border-radius:0;
+    background:rgba(8,18,34,.48);
+    z-index:1090;
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  body.mobile-sidebar-open { overflow:hidden !important; }
+  body.mobile-sidebar-open::after { display:none !important; }
+  body.mobile-sidebar-open .mobile-menu { visibility:hidden; pointer-events:none; }
+
+  /* Keep the content static while scrolling; only the drawer animates. */
+  .page { padding:20px 0 14px; }
+  .welcome-row, .page-heading { gap:12px; margin-bottom:18px; }
+  .welcome-row h1, .page-heading h1 { max-width:100%; font-size:clamp(18px,5.2vw,22px); line-height:1.55; overflow-wrap:anywhere; }
+  .welcome-row .primary { width:100%; min-height:48px; }
+  .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px; }
+  .stat-card { min-width:0; padding:13px 11px; min-height:112px; overflow:hidden; }
+  .stat-card>span { width:100%; padding-inline-start:34px; line-height:1.5; overflow-wrap:anywhere; }
+  .stat-card strong { font-size:clamp(20px,6vw,25px); }
+  .content-grid, .lower-grid { grid-template-columns:minmax(0,1fr) !important; gap:12px; }
+  .subject-cards { grid-template-columns:minmax(0,1fr) !important; gap:12px; }
+  .panel { padding:14px; }
+  .subject-picker { grid-template-columns:minmax(0,1fr) !important; }
+  .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .form-grid>* { min-width:0; }
+  .options { grid-template-columns:minmax(0,1fr) !important; }
+  .performance-row { grid-template-columns:minmax(75px,100px) minmax(0,1fr) 36px; gap:8px; }
+  .exam-history-row { align-items:flex-start; gap:9px; flex-wrap:wrap; }
+  .exam-history-info { min-width:0; }
+  .exam-history-actions { margin-inline-start:auto; }
+  .admin-user-row { grid-template-columns:minmax(0,1fr) !important; }
+  .admin-user-actions { flex-wrap:wrap; }
+  footer { gap:8px; flex-wrap:wrap; }
+  .chart { max-width:100%; overflow:hidden; }
+  .chart-bars small { font-size:8px; }
+  input, select, textarea, button { max-width:100%; }
+}
+
+@media (max-width:380px) {
+  .main, html[dir="rtl"] .main, html[dir="ltr"] .main, html[lang="en"] .main { padding-inline:9px; }
+  .topbar { gap:5px; }
+  .mobile-menu { flex-basis:36px; width:36px; height:36px; }
+  .searchbox { flex-basis:72px; padding-inline:7px; }
+  .language { max-width:76px; }
+  .stats-grid { gap:8px; }
+  .stat-card { padding:11px 9px; }
+  .form-grid { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Final mobile viewport correction: no horizontal page shift, stable scrolling,
+   and one direction-aware drawer. These rules intentionally override legacy CSS. */
+html, body { max-width:100%; width:100%; overflow-x:clip !important; }
+body { background-attachment:scroll !important; }
+.app-shell { width:100%; max-width:100%; min-width:0; overflow-x:clip !important; }
+.main { min-width:0 !important; }
+@media (max-width:760px) {
+  .main, html[dir="rtl"] .main, html[dir="ltr"] .main, html[lang="en"] .main {
+    margin:0 !important; width:100% !important; max-width:100% !important;
+    padding-inline:12px !important; overflow:visible !important;
+  }
+  .topbar {
+    display:grid !important; grid-template-columns:40px minmax(0,1fr) !important;
+    align-items:center !important; gap:8px !important; width:100% !important;
+    min-width:0 !important; height:auto !important; min-height:62px !important;
+    padding:8px 0 !important; overflow:visible !important;
+  }
+  .mobile-menu { grid-column:1; grid-row:1; width:40px !important; min-width:40px !important; height:40px !important; }
+  .top-actions {
+    grid-column:2; grid-row:1; display:flex !important; flex-direction:row !important;
+    width:100% !important; min-width:0 !important; max-width:100% !important;
+    gap:6px !important; overflow:visible !important;
+  }
+  .searchbox { flex:1 1 0 !important; width:auto !important; min-width:0 !important; max-width:none !important; }
+  .searchbox input { min-width:0 !important; }
+  .language, #adminGlobalSemester:not([hidden]) { flex:0 0 auto !important; width:auto !important; max-width:92px !important; min-width:0 !important; }
+  .page, .page.active { min-width:0 !important; max-width:100% !important; width:100% !important; transform:none !important; }
+  .welcome-row, .page-heading { width:100%; min-width:0; }
+  .welcome-row>div, .page-heading>div { width:100%; min-width:0; }
+  .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; width:100% !important; }
+  .stat-card, .panel, .content-grid>* { min-width:0 !important; max-width:100% !important; }
+  .content-grid, .lower-grid { grid-template-columns:minmax(0,1fr) !important; width:100% !important; }
+  .chart, .chart-bars, .subject-progress { min-width:0; max-width:100%; }
+  /* Drawer: RTL opens from the right; English/LTR opens from the left. */
+  .sidebar, html[dir="rtl"] .sidebar, html[lang="ar"] .sidebar {
+    left:auto !important; right:0 !important; inset-inline: auto 0 !important;
+    width:min(300px,88vw) !important; max-width:88vw !important;
+    transform:translate3d(101%,0,0) !important;
+    visibility:hidden !important; pointer-events:none !important;
+    transition:transform .22s ease, visibility 0s linear .22s !important;
+  }
+  html[dir="ltr"] .sidebar, html[lang="en"] .sidebar {
+    right:auto !important; left:0 !important; inset-inline:0 auto !important;
+    transform:translate3d(-101%,0,0) !important;
+  }
+  .sidebar.open, body.mobile-sidebar-open .sidebar {
+    transform:translate3d(0,0,0) !important; visibility:visible !important;
+    pointer-events:auto !important; transition:transform .22s ease, visibility 0s !important;
+  }
+  .sidebar-close { inset-inline-start:12px !important; inset-inline-end:auto !important; }
+  html[dir="ltr"] .sidebar-close, html[lang="en"] .sidebar-close { inset-inline-start:auto !important; inset-inline-end:12px !important; }
+  .mobile-sidebar-backdrop { z-index:1090 !important; }
+  .sidebar { z-index:1100 !important; }
+  body.mobile-sidebar-open .mobile-menu { visibility:hidden !important; }
+  /* Avoid the scroll compositing artifact caused by fixed body + animated page. */
+  body.mobile-sidebar-open { position:static !important; top:auto !important; width:100% !important; }
+  body, .app-shell, .main, .page { background-attachment:scroll !important; }
+  .app-shell, .main, .page, .panel, .stat-card { backface-visibility:visible !important; }
+  /* Any account/logout popover stays within the viewport instead of clipping off-screen. */
+  [role="menu"], .account-menu, .profile-menu, .user-menu, .medq-account-menu {
+    max-width:calc(100vw - 20px) !important; box-sizing:border-box !important;
+  }
+  .account-menu, .profile-menu, .user-menu, .medq-account-menu {
+    inset-inline-end:10px !important; inset-inline-start:auto !important;
+  }
+}
+
+@media (max-width:760px) {
+  /* Do not animate the whole content layer during navigation/scroll: prevents
+     mobile Chrome compositing trails that look like a ghosted page. */
+  .page, .page.active { animation:none !important; transition:none !important; }
+  .medq-logout { position:static !important; display:inline-flex !important;
+    align-items:center; justify-content:center; white-space:normal;
+    max-width:100%; margin:8px 0 !important; float:none !important; }
+}

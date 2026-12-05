@@ -181,7 +181,7 @@
     });
     await Promise.all([loadStats(),loadMistakes()]);
   }
-  function showPage(name){if((name==='admin'||name==='users')&&!currentUserIsAdmin){alert('ليس لديك صلاحية الوصول إلى هذه الصفحة.');return;}document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+name)?.classList.add('active');document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('sidebar')?.classList.remove('open');}
+  function showPage(name){if((name==='admin'||name==='users')&&!currentUserIsAdmin){alert('ليس لديك صلاحية الوصول إلى هذه الصفحة.');return;}document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+name)?.classList.add('active');document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===name));if(window.MedQCloseMobileSidebar)window.MedQCloseMobileSidebar();else{$('sidebar')?.classList.remove('open');document.body.classList.remove('mobile-sidebar-open');}}
   async function startExam(){
     const ids=[...document.querySelectorAll('.exam-lesson-check:checked')].map(x=>x.value);
     if(!ids.length){say('examBuilderMessage','اختر درسًا واحدًا على الأقل.',true);return;}

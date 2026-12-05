@@ -2,12 +2,12 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MedQ | منصة التعلم الطبي</title>
   <meta name="theme-color" content="#102b46">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=adminsemesterfix20261202">
+  <link rel="stylesheet" href="style.css?v=20261205-mobile-layout-03">
 </head>
 <body>
   <div class="app-shell">
@@ -132,7 +132,7 @@
   <script src="app.js"></script>
   <script src="auth.js"></script>
   <script src="answer-key-reader.js?v=20261203-01"></script>
-  <script src="medq-v6.js?v=20261204-01"></script>
+  <script src="medq-v6.js?v=20261205-mobile-layout-03"></script>
   <script>
     (() => {
       const desktopToggle = document.getElementById("desktopSidebarToggle");
@@ -144,22 +144,68 @@
         });
       }
 
-      // Robust mobile sidebar: independent of current language and text direction.
+      // One controlled mobile drawer: correct RTL/LTR side, backdrop, close,
+      // body-scroll lock with exact scroll restoration, and no page shifting.
       const sidebar = document.getElementById("sidebar");
       const mobileToggle = document.getElementById("mobileMenu");
       const mobileClose = document.getElementById("sidebarClose");
       const mobileQuery = window.matchMedia("(max-width: 760px)");
+      let backdrop = null;
+      let savedScrollY = 0;
+      let bodyLocked = false;
+
+      const makeBackdrop = () => {
+        if (backdrop) return;
+        backdrop = document.createElement("button");
+        backdrop.type = "button";
+        backdrop.className = "mobile-sidebar-backdrop";
+        backdrop.setAttribute("aria-label", "إغلاق القائمة الجانبية");
+        backdrop.addEventListener("click", () => setMobileSidebar(false));
+        document.body.appendChild(backdrop);
+      };
+
       const setMobileSidebar = (open) => {
         if (!sidebar || !mobileToggle) return;
-        sidebar.classList.toggle("open", !!open);
-        document.body.classList.toggle("mobile-sidebar-open", !!open);
-        mobileToggle.setAttribute("aria-expanded", String(!!open));
-        mobileToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+        open = Boolean(open && mobileQuery.matches);
+        if (open) {
+          if (!bodyLocked) {
+            savedScrollY = window.scrollY || window.pageYOffset || 0;
+            // Lock scrolling without fixing the body: fixed-body locking caused
+            // the mobile viewport to jump/leave a ghost trail on close/scroll.
+            document.documentElement.style.overflow = "hidden";
+            document.body.style.overflow = "hidden";
+            bodyLocked = true;
+          }
+          makeBackdrop();
+          sidebar.classList.add("open");
+          document.body.classList.add("mobile-sidebar-open");
+          sidebar.setAttribute("aria-hidden", "false");
+          mobileToggle.setAttribute("aria-expanded", "true");
+          mobileToggle.setAttribute("aria-label", "إغلاق القائمة الجانبية");
+          mobileToggle.setAttribute("aria-controls", "sidebar");
+          mobileClose?.focus({ preventScroll: true });
+        } else {
+          sidebar.classList.remove("open");
+          document.body.classList.remove("mobile-sidebar-open");
+          sidebar.setAttribute("aria-hidden", mobileQuery.matches ? "true" : "false");
+          mobileToggle.setAttribute("aria-expanded", "false");
+          mobileToggle.setAttribute("aria-label", "فتح القائمة الجانبية");
+          if (backdrop) { backdrop.remove(); backdrop = null; }
+          if (bodyLocked) {
+            document.documentElement.style.overflow = "";
+            document.body.style.overflow = "";
+            bodyLocked = false;
+          }
+        }
       };
+
+      window.MedQCloseMobileSidebar = () => setMobileSidebar(false);
+      mobileToggle?.setAttribute("aria-controls", "sidebar");
+      mobileToggle?.setAttribute("aria-expanded", "false");
       mobileToggle?.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (mobileQuery.matches) setMobileSidebar(!document.body.classList.contains("mobile-sidebar-open"));
+        setMobileSidebar(!document.body.classList.contains("mobile-sidebar-open"));
       });
       mobileClose?.addEventListener("click", (event) => {
         event.preventDefault();
@@ -170,9 +216,15 @@
           if (mobileQuery.matches) setMobileSidebar(false);
         });
       });
-      window.addEventListener("resize", () => {
-        if (!mobileQuery.matches) setMobileSidebar(false);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && document.body.classList.contains("mobile-sidebar-open")) {
+          setMobileSidebar(false);
+          mobileToggle?.focus({ preventScroll: true });
+        }
       });
+      const handleBreakpoint = () => setMobileSidebar(false);
+      if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", handleBreakpoint);
+      else mobileQuery.addListener(handleBreakpoint);
       setMobileSidebar(false);
     })();
   </script>
