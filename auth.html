@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MedQ | تسجيل الدخول</title>
+    <meta name="theme-color" content="#102b46" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="auth.css" />
+  </head>
+  <body>
+    <main class="auth-shell">
+      <section class="auth-brand">
+        <div class="brand-mark">M</div>
+        <div><b>MedQ</b><span>Medical Learning Platform</span></div>
+      </section>
+      <section class="auth-card">
+        <div class="auth-heading">
+          <p>MEDICAL LEARNING</p>
+          <h1 id="authTitle">مرحبًا بعودتك</h1>
+          <span id="authSubtitle">سجّل الدخول لمتابعة تقدمك الدراسي.</span>
+        </div>
+        <button
+          id="authInstallButton"
+          type="button"
+          class="submit"
+          style="margin: 0 0 14px; background: #173b52; color: #fff"
+        >
+          تثبيت MedQ على الهاتف
+        </button>
+        <div class="auth-tabs">
+          <button class="active" id="loginTab" type="button">تسجيل الدخول</button
+          ><button id="signupTab" type="button">إنشاء حساب</button>
+        </div>
+        <form id="authForm">
+          <label id="nameWrap" hidden
+            >الاسم الكامل<input id="fullName" type="text" autocomplete="name" placeholder="اكتب اسمك"
+          /></label>
+          <label id="inviteWrap" hidden
+            >كود الانضمام<input id="inviteCode" type="text" autocomplete="off" placeholder="أدخل كود الدعوة"
+          /></label>
+          <label id="semesterWrap" hidden
+            >السمستر الدراسي<select id="semesterId">
+              <option value="">اختر السمستر</option>
+              <option value="1">Semester 1</option>
+              <option value="2">Semester 2</option>
+              <option value="3">Semester 3</option>
+              <option value="4">Semester 4</option>
+              <option value="5">Semester 5</option>
+              <option value="6">Semester 6</option>
+              <option value="7">Semester 7</option>
+              <option value="8">Semester 8</option>
+              <option value="9">Semester 9</option>
+              <option value="10">Semester 10</option>
+            </select></label
+          >
+          <label
+            >البريد الإلكتروني<input
+              id="email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="name@example.com"
+          /></label>
+          <label
+            >كلمة المرور<input
+              id="password"
+              type="password"
+              required
+              minlength="8"
+              autocomplete="current-password"
+              placeholder="8 أحرف على الأقل"
+          /></label>
+          <button class="submit" id="submitButton" type="submit">تسجيل الدخول</button>
+          <p class="message" id="authMessage" role="status"></p>
+        </form>
+        <div class="auth-foot">حسابك مرتبط بسمستر واحد. استعادة كلمة المرور متاحة عبر البريد الإلكتروني.</div>
+      </section>
+      <p class="back-link"><a href="index.html">العودة إلى معاينة الموقع</a></p>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script type="module" src="js/auth-page.js"></script>
+  </body>
+</html>

@@ -1,0 +1,273 @@
+// Semester, subject and lecture data: loads the catalog and fills the pickers
+// used by the practice, exam and admin screens.
+
+import { db } from "./config.js";
+import { $, esc, isSubjectWidePastLecture, state } from "./core.js";
+import { showPage } from "./ui.js";
+import { loadQuestions } from "./practice.js";
+
+export async function loadCatalog() {
+  const semResult = await db
+    .from("semesters")
+    .select("id,semester_number,name,is_active")
+    .order("semester_number");
+  if (semResult.error) throw semResult.error;
+  state.semesters = semResult.data || [];
+  if (!state.currentUserIsAdmin) {
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (user) {
+      const { data: profile } = await db
+        .from("profiles")
+        .select("semester_id")
+        .eq("id", user.id)
+        .maybeSingle();
+      state.studentSemesterId = profile?.semester_id || null;
+    }
+  }
+  const selectedSemester = state.currentUserIsAdmin ? state.activeAdminSemesterId : state.studentSemesterId;
+  let subjectQuery = db
+    .from("subjects")
+    .select("id,name,description,semester_id")
+    .eq("is_active", true)
+    .order("name");
+  if (selectedSemester) subjectQuery = subjectQuery.eq("semester_id", selectedSemester);
+  const { data, error } = await subjectQuery;
+  if (error) throw error;
+  state.subjects = data || [];
+  if (state.subjects.length) {
+    const { data: ls, error: le } = await db
+      .from("lectures")
+      .select("id,subject_id,title,lecture_order")
+      .in(
+        "subject_id",
+        state.subjects.map((x) => x.id),
+      )
+      .order("lecture_order");
+    if (le) throw le;
+    state.lectures = ls || [];
+  } else state.lectures = [];
+  for (const [subjectId, lectureId] of [
+    ["practiceSubject", "practiceLecture"],
+    ["pastSubject", "pastLecture"],
+  ]) {
+    const s = $(subjectId),
+      l = $(lectureId);
+    if (!s || !l) continue;
+    s.innerHTML =
+      '<option value="">اختر المادة</option>' +
+      state.subjects.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    s.onchange = () => fillLectureSelect(s.value, l);
+  }
+  renderExamLessonChoices();
+  const container = $("liveSubjects");
+  if (container) {
+    container.innerHTML = state.subjects.length
+      ? state.subjects
+          .map((sub) => {
+            const ls = state.lectures.filter(
+              (x) => String(x.subject_id) === String(sub.id) && !isSubjectWidePastLecture(x),
+            );
+            return `<article class="subject-card"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0, 2).toUpperCase())}</div><span class="pill">${ls.length} Lessons</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description || "")}</p>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-edit-subject="${sub.id}">تعديل المادة</button><button type="button" data-delete-subject="${sub.id}">حذف المادة</button></div>` : ""}<div class="lecture-list open">${ls.map((l) => `<div class="lecture-admin-row"><button type="button" data-open-lesson="${l.id}">${esc(l.title)} <span>›</span></button>${state.currentUserIsAdmin ? `<button type="button" data-edit-lecture="${l.id}">تعديل</button><button type="button" data-delete-lecture="${l.id}">حذف</button>` : ""}</div>`).join("") || '<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
+          })
+          .join("")
+      : '<div class="empty-state"><h3>لا توجد مواد متاحة حاليًا</h3><p>سيتم عرض مواد سمسترك هنا بعد أن تضيفها الإدارة.</p></div>';
+    container.querySelectorAll("[data-open-lesson]").forEach((b) =>
+      b.addEventListener("click", () => {
+        $("practiceSubject").value =
+          state.lectures.find((x) => String(x.id) === String(b.dataset.openLesson))?.subject_id || "";
+        fillLectureSelect($("practiceSubject").value, $("practiceLecture"));
+        $("practiceLecture").value = b.dataset.openLesson;
+        if ($("redoLesson")) $("redoLesson").disabled = false;
+        showPage("practice", { updateTitle: false });
+        loadQuestions("practice", b.dataset.openLesson, "practiceQuestions");
+      }),
+    );
+    container.querySelectorAll("[data-edit-subject]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const item = state.subjects.find((x) => String(x.id) === b.dataset.editSubject);
+        const name = prompt("اسم المادة:", item?.name || "");
+        if (name === null) return;
+        const description = prompt("وصف المادة:", item?.description || "");
+        if (description === null) return;
+        const { error } = await db
+          .from("subjects")
+          .update({ name: name.trim(), description: description.trim() })
+          .eq("id", b.dataset.editSubject);
+        if (error) {
+          alert(error.message);
+          return;
+        }
+        await loadCatalog();
+        fillAdminSubjectSelects();
+      }),
+    );
+    container.querySelectorAll("[data-delete-subject]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.deleteSubject;
+        const child = state.lectures.filter((x) => String(x.subject_id) === String(id));
+        if (child.length) {
+          alert("لا يمكن حذف المادة الآن: احذف دروسها وأسئلتها أولًا حتى لا نفقد محتوى مرتبطًا بها.");
+          return;
+        }
+        if (!confirm("تأكيد حذف المادة؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+        const { error } = await db.from("subjects").delete().eq("id", id);
+        if (error) {
+          alert(error.message);
+          return;
+        }
+        await loadCatalog();
+        fillAdminSubjectSelects();
+      }),
+    );
+    container.querySelectorAll("[data-edit-lecture]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const item = state.lectures.find((x) => String(x.id) === b.dataset.editLecture);
+        const title = prompt("اسم الدرس:", item?.title || "");
+        if (title === null || !title.trim()) return;
+        const { error } = await db
+          .from("lectures")
+          .update({ title: title.trim() })
+          .eq("id", b.dataset.editLecture);
+        if (error) {
+          alert(error.message);
+          return;
+        }
+        await loadCatalog();
+        fillAdminSubjectSelects();
+      }),
+    );
+    container.querySelectorAll("[data-delete-lecture]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.deleteLecture;
+        const { count, error: countError } = await db
+          .from("questions")
+          .select("id", { count: "exact", head: true })
+          .eq("lecture_id", id);
+        if (countError) {
+          alert(countError.message);
+          return;
+        }
+        if (count) {
+          alert(`هذا الدرس مرتبط بـ ${count} سؤال. احذف الأسئلة أولًا من إدارة الأسئلة لتجنب حذفها تلقائيًا.`);
+          return;
+        }
+        if (!confirm("تأكيد حذف الدرس؟")) return;
+        const { error } = await db.from("lectures").delete().eq("id", id);
+        if (error) {
+          alert(error.message);
+          return;
+        }
+        await loadCatalog();
+        fillAdminSubjectSelects();
+      }),
+    );
+  }
+}
+
+export function fillLectureSelect(subjectId, node) {
+  let rows = state.lectures.filter((x) => String(x.subject_id) === String(subjectId));
+  if (node?.id === "pastLecture") rows = rows.filter(isSubjectWidePastLecture);
+  else rows = rows.filter((x) => !isSubjectWidePastLecture(x));
+  node.innerHTML =
+    '<option value="">اختر الدرس</option>' +
+    rows
+      .map(
+        (x) =>
+          `<option value="${x.id}">${esc(isSubjectWidePastLecture(x) ? "كل أسئلة السنوات السابقة للمادة" : x.title)}</option>`,
+      )
+      .join("");
+}
+
+export function renderExamLessonChoices() {
+  const root = $("examLessonChoices");
+  if (!root) return;
+  root.innerHTML = state.subjects.length
+    ? state.subjects
+        .map((sub) => {
+          const ls = state.lectures.filter((x) => String(x.subject_id) === String(sub.id));
+          return `<div class="exam-subject-group"><h3>${esc(sub.name)}</h3>${ls.map((l) => `<label class="exam-lesson-option"><input type="checkbox" value="${l.id}" class="exam-lesson-check"> ${esc(isSubjectWidePastLecture(l) ? "كل أسئلة السنوات السابقة للمادة" : l.title)}</label>`).join("") || "<small>لا توجد دروس.</small>"}</div>`;
+        })
+        .join("")
+    : '<p class="muted">لا توجد مواد أو دروس في سمسترك حتى الآن.</p>';
+}
+
+export function fillAdminSubjectSelects() {
+  const semesterOptions =
+    '<option value="">اختر السمستر</option>' +
+    state.semesters.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  ["adminSemester", "adminStudentSemester", "bookSemester"].forEach((id) => {
+    if ($(id)) {
+      const old = $(id).value;
+      $(id).innerHTML = semesterOptions;
+      if (old && state.semesters.some((x) => x.id === old)) $(id).value = old;
+      else if (state.semesters.length) $(id).value = state.semesters[0].id;
+    }
+  });
+  const adminSubjects = state.subjects;
+  const opts =
+    '<option value="">اختر المادة</option>' +
+    adminSubjects
+      .map((x) => `<option value="${x.id}">${esc(x.name)} · S${x.semester_id || ""}</option>`)
+      .join("");
+  if ($("adminSubjectSelect")) $("adminSubjectSelect").innerHTML = opts;
+  if (state.activeAdminSemesterId && $("adminSemester"))
+    $("adminSemester").value = state.activeAdminSemesterId;
+  fillBookSubjects();
+  if ($("bookSemester")) $("bookSemester").onchange = fillBookSubjects;
+  if ($("adminSemester"))
+    $("adminSemester").onchange = async () => {
+      const chosen = $("adminSemester").value;
+      if (!chosen) return;
+      state.activeAdminSemesterId = chosen;
+      localStorage.setItem("medq-admin-active-semester", chosen);
+      if ($("adminGlobalSemester")) $("adminGlobalSemester").value = chosen;
+      await loadCatalog();
+      fillAdminSubjectSelects();
+    };
+  if ($("manualQuestionLesson"))
+    $("manualQuestionLesson").innerHTML =
+      '<option value="">اختر الدرس</option>' +
+      state.lectures
+        .map(
+          (l) =>
+            `<option value="${l.id}">${esc(state.subjects.find((x) => String(x.id) === String(l.subject_id))?.name || "")} · ${esc(l.title)}</option>`,
+        )
+        .join("");
+  if ($("bookSubject")) $("bookSubject").onchange = () => fillAdminLessonSelect($("bookSubject").value);
+  const updateUploadSourceUI = () => {
+    const previous = $("bookSource")?.value === "previous_year";
+    if ($("bookLessonWrap")) $("bookLessonWrap").hidden = previous;
+    if ($("bookScope")) {
+      if (previous) {
+        $("bookScope").value = "whole_book";
+        $("bookScope").disabled = true;
+      } else $("bookScope").disabled = false;
+    }
+    if (previous && $("bookLesson")) $("bookLesson").value = "";
+  };
+  if ($("bookSource")) $("bookSource").onchange = updateUploadSourceUI;
+  updateUploadSourceUI();
+}
+
+export function fillBookSubjects() {
+  const sem = $("bookSemester")?.value || "";
+  const list = state.subjects.filter((x) => x.semester_id === sem);
+  if ($("bookSubject"))
+    $("bookSubject").innerHTML =
+      '<option value="">اختر المادة</option>' +
+      list.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  fillAdminLessonSelect($("bookSubject")?.value);
+}
+
+export function fillAdminLessonSelect(subjectId) {
+  const node = $("bookLesson");
+  if (!node) return;
+  node.innerHTML =
+    '<option value="">اختر الدرس</option>' +
+    state.lectures
+      .filter((x) => String(x.subject_id) === String(subjectId))
+      .map((x) => `<option value="${x.id}">${esc(x.title)}</option>`)
+      .join("");
+}
