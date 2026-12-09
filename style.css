@@ -1720,7 +1720,8 @@ select:focus-visible {
 
 .invitation-code-row {
   display: grid;
-  grid-template-columns: minmax(90px, 1fr) auto auto;
+  /* code, copy, used/available badge, delete */
+  grid-template-columns: minmax(90px, 1fr) auto auto auto;
   gap: 10px;
   align-items: center;
   padding: 12px;
@@ -3402,4 +3403,183 @@ body {
   #medq-auth-card {
     padding: 23px;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Admin question list and the question editor panel
+   --------------------------------------------------------------------------- */
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  font-size: 12px;
+  color: #35536d;
+  cursor: pointer;
+}
+
+.inline-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #269b8e;
+  cursor: pointer;
+}
+
+.admin-question-row h3 {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #15324d;
+  direction: ltr;
+  text-align: start;
+}
+
+.admin-question-options {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  direction: ltr;
+  text-align: start;
+}
+
+.admin-option {
+  border: 1px solid #e0e9f1;
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #35536d;
+  background: #fbfdff;
+}
+
+.admin-option.is-correct {
+  border-color: #16a36a;
+  background: #effaf4;
+  color: #087344;
+  font-weight: 600;
+}
+
+.admin-question-answer {
+  font-size: 12px;
+  color: #65768a;
+  margin: 0 0 8px;
+}
+
+#questionsListNote {
+  align-self: center;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+body.medq-modal-open {
+  overflow: hidden;
+}
+
+.medq-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(11, 32, 56, 0.55);
+  overflow: auto;
+}
+
+.medq-modal[hidden] {
+  display: none;
+}
+
+.medq-modal-card {
+  width: min(620px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(9, 28, 48, 0.28);
+  padding: 20px 22px 22px;
+}
+
+.medq-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.medq-modal-head h2 {
+  font-size: 17px;
+  color: #102b46;
+  margin: 0;
+}
+
+.medq-modal-body {
+  display: grid;
+  gap: 12px;
+}
+
+.medq-modal-body label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: #65768a;
+}
+
+.medq-modal-body input,
+.medq-modal-body textarea,
+.medq-modal-body select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #dce6ee;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  color: #18364f;
+}
+
+.medq-modal-body textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.medq-modal-body .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .medq-modal-card {
+    padding: 16px;
+  }
+}
+
+/* A label that carries a text field directly inside an admin accordion: the
+   field takes the row's width instead of sitting inline beside its text. */
+.accordion-content > label:not(.inline-check):not(.users-search) {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6f7e92;
+}
+
+.accordion-content > label:not(.inline-check):not(.users-search) input,
+.accordion-content > label:not(.inline-check):not(.users-search) textarea {
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  color: #18364f;
+  padding: 10px 12px;
+  border: 1px solid #dce6ee;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.accordion-content > label:not(.inline-check):not(.users-search) textarea {
+  resize: vertical;
+  line-height: 1.6;
 }

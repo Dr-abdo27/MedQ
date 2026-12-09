@@ -2,7 +2,7 @@
 // the shared question tools (favorite, note, report, book reference).
 
 import { db } from "./config.js";
-import { $, esc, isSubjectWidePastLecture, optionLabel, state } from "./core.js";
+import { $, esc, isSubjectWidePastLecture, optionLabel, repairLigatures, state } from "./core.js";
 
 export function favoriteStorageKey() {
   return `medq-favorite-ids:${state.initializedForUser || "unknown"}`;
@@ -131,7 +131,8 @@ export function renderQuestionTreeSection(title, rows, cardRenderer) {
 }
 
 export function renderWrongQuestionCard(q) {
-  const options = (q.options || [])
+  const repairedOptions = (q.options || []).map(repairLigatures);
+  const options = repairedOptions
     .map((option, i) => {
       const isWrong = i === Number(q.your_answer),
         isCorrect = i === Number(q.correct_option);
@@ -147,11 +148,12 @@ export function renderWrongQuestionCard(q) {
   const lectureTitle = isSubjectWidePastLecture({ title: q.lecture_title })
     ? "كل أسئلة السنين السابقة للمادة"
     : q.lecture_title || "درس غير محدد";
-  return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name || "مادة غير محددة")} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer, (q.options || [])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option, (q.options || [])[q.correct_option]))}</b></p></div></article>`;
+  return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name || "مادة غير محددة")} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(repairLigatures(q.question_text))}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer, repairedOptions[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option, repairedOptions[q.correct_option]))}</b></p></div></article>`;
 }
 
 export function renderFavoriteQuestionCard(q) {
-  const options = (q.options || [])
+  const repairedOptions = (q.options || []).map(repairLigatures);
+  const options = repairedOptions
     .map((o, i) => {
       let cls = "favorite-option",
         mark = "";
@@ -169,7 +171,7 @@ export function renderFavoriteQuestionCard(q) {
     })
     .join("");
   return (
-    `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(q.question_text)}</h3><button type="button" class="heart-btn is-favorite" data-favorite="${q.question_id}" aria-pressed="true" aria-label="إزالة من المفضلة" title="إزالة من المفضلة"><span>♥</span></button></div><ul class="favorite-options">${options}</ul>${q.selected_option !== null && q.selected_option !== undefined ? `<small class="muted">${q.is_correct ? "إجابتك السابقة صحيحة" : "إجابتك السابقة غير صحيحة"}</small>` : '<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}` +
+    `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(repairLigatures(q.question_text))}</h3><button type="button" class="heart-btn is-favorite" data-favorite="${q.question_id}" aria-pressed="true" aria-label="إزالة من المفضلة" title="إزالة من المفضلة"><span>♥</span></button></div><ul class="favorite-options">${options}</ul>${q.selected_option !== null && q.selected_option !== undefined ? `<small class="muted">${q.is_correct ? "إجابتك السابقة صحيحة" : "إجابتك السابقة غير صحيحة"}</small>` : '<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}` +
     `</article>`
   );
 }

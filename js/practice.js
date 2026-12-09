@@ -84,20 +84,22 @@ export async function loadSmartReview() {
   await bindQuestionTools(root);
 }
 
+let lastLessonView = null;
+
 export async function loadQuestions(source, lectureId, targetId) {
   const root = $(targetId);
   if (!root) return;
-  root.innerHTML = '<p class="muted">جارٍ تحميل الأسئلة...</p>';
+  root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل الأسئلة...", "Loading questions..."))}</p>`;
   const questionSource = state.currentUserIsAdmin ? "admin_question_review" : "student_questions";
   const cacheKey = `${state.initializedForUser || "guest"}:${state.currentUserIsAdmin ? "admin:" + state.activeAdminSemesterId : "student"}:${source}:${lectureId}`;
   let data = state.lessonQuestionCache.get(cacheKey);
   if (!data && !state.currentUserIsAdmin) data = await getPersistentLesson(cacheKey);
   if (!data || state.currentUserIsAdmin) {
-    let questionQuery = db
+    const questionQuery = db
       .from(questionSource)
       .select(
         state.currentUserIsAdmin
-          ? "id,lecture_id,question_text,options,source_type,difficulty,review_status,created_at"
+          ? "id,lecture_id,question_text,options,source_type,difficulty,review_status,correct_option,explanation_excerpt,created_at"
           : "id,lecture_id,question_text,options,source_type,difficulty",
       )
       .eq("lecture_id", lectureId)
@@ -114,17 +116,27 @@ export async function loadQuestions(source, lectureId, targetId) {
       await savePersistentLesson(cacheKey, data);
     }
   } else if (!state.currentUserIsAdmin) state.lessonQuestionCache.set(cacheKey, data);
-  if (!data?.length) {
-    root.innerHTML =
-      '<div class="empty-state"><h3>لا توجد أسئلة منشورة لهذا الدرس حاليًا</h3><p>ستظهر الأسئلة بعد إضافتها واعتمادها من الإدارة.</p></div>';
+  lastLessonView = { source, lectureId, targetId, rows: data || [] };
+  await renderLessonCards({ fetchProgress: true });
+}
+
+// Draws the cards from the rows already in memory. A language switch or a saved
+// edit calls it again without asking the server for anything.
+async function renderLessonCards({ fetchProgress = false } = {}) {
+  if (!lastLessonView) return;
+  const { source, lectureId, targetId, rows } = lastLessonView;
+  const root = $(targetId);
+  if (!root) return;
+  if (!rows.length) {
+    root.innerHTML = `<div class="empty-state"><h3>${esc(t("لا توجد أسئلة منشورة لهذا الدرس حاليًا", "No published questions for this lesson yet"))}</h3><p>${esc(t("ستظهر الأسئلة بعد إضافتها واعتمادها من الإدارة.", "Questions appear once the admin adds and approves them."))}</p></div>`;
     return;
   }
-  root.innerHTML = data.map((q, i) => questionCard(q, i, source)).join("");
+  root.innerHTML = rows.map((q, i) => questionCard(q, i, source)).join("");
   await bindQuestionTools(root);
   if (!state.currentUserIsAdmin) {
     const progressKey = `${state.initializedForUser}:${source}:${lectureId}`;
     let savedProgress = state.lessonProgressCache.get(progressKey);
-    if (!savedProgress) {
+    if (!savedProgress && fetchProgress) {
       const progressResult = await db.rpc("get_my_lesson_progress", {
         p_lecture_id: Number(lectureId),
         p_source_type: source,
@@ -154,7 +166,14 @@ export async function loadQuestions(source, lectureId, targetId) {
   if (state.currentUserIsAdmin) {
     root.querySelectorAll("[data-admin-delete-question]").forEach((btn) =>
       btn.addEventListener("click", async () => {
-        if (!confirm("تأكيد حذف السؤال نهائيًا؟ سيتم حذف ارتباطاته التابعة وفق إعدادات قاعدة البيانات."))
+        if (
+          !confirm(
+            t(
+              "تأكيد حذف السؤال نهائيًا؟ سيتم حذف ارتباطاته التابعة وفق إعدادات قاعدة البيانات.",
+              "Delete the question permanently? Its related records are removed according to the database settings.",
+            ),
+          )
+        )
           return;
         const { error } = await db.from("questions").delete().eq("id", btn.dataset.adminDeleteQuestion);
         if (error) {
@@ -166,45 +185,12 @@ export async function loadQuestions(source, lectureId, targetId) {
     );
     root.querySelectorAll("[data-admin-edit-question]").forEach((btn) =>
       btn.addEventListener("click", async () => {
-        const card = btn.closest("[data-question-card]");
-        const current = card?.querySelector("h3")?.textContent || "";
-        const question_text = prompt("نص السؤال:", current);
-        if (question_text === null || !question_text.trim()) return;
-        const options = [...card.querySelectorAll("[data-practice-answer]")].map((x, i) =>
-          prompt(`نص الاختيار ${"ABCD"[i]}:`, x.textContent.slice(3)),
+        const row = lastLessonView?.rows.find(
+          (x) => String(x.id) === String(btn.dataset.adminEditQuestion),
         );
-        if (options.some((x) => x === null)) return;
-        if (options.some((x) => !x.trim())) {
-          alert("يجب إدخال الاختيارات الأربعة.");
-          return;
-        }
-        const answer = prompt("رقم الإجابة الصحيحة (A أو B أو C أو D):", "A");
-        if (answer === null) return;
-        const correct = answer.trim().toUpperCase();
-        if (!["A", "B", "C", "D"].includes(correct)) {
-          alert("اكتب A أو B أو C أو D.");
-          return;
-        }
-        const { error } = await db
-          .from("questions")
-          .update({ question_text: question_text.trim(), options: options.map((x) => x.trim()) })
-          .eq("id", btn.dataset.adminEditQuestion);
-        if (error) {
-          alert(error.message);
-          return;
-        }
-        const keyUpdate = await db
-          .from("question_keys")
-          .update({ correct_option: correct })
-          .eq("question_id", btn.dataset.adminEditQuestion);
-        if (keyUpdate.error) {
-          alert("تم تعديل نص السؤال والاختيارات، لكن تعذر تحديث الإجابة الصحيحة: " + keyUpdate.error.message);
-          return;
-        }
-        card.querySelector("h3").textContent = question_text.trim();
-        card
-          .querySelectorAll("[data-practice-answer]")
-          .forEach((x, i) => (x.textContent = `${"ABCD"[i]}. ${options[i].trim()}`));
+        if (!row) return;
+        const { openQuestionEditor } = await import("./admin.js");
+        openQuestionEditor(row);
       }),
     );
   }
@@ -212,8 +198,22 @@ export async function loadQuestions(source, lectureId, targetId) {
 
 export function questionCard(q, i, source) {
   const options = Array.isArray(q.options) ? q.options : [];
-  return `<article class="live-question-card" data-question-card="${q.id}" data-lecture-id="${q.lecture_id || ""}" data-source-type="${source}"><div class="question-meta">${source === "practice" ? t("تدريب الدرس", "LESSON PRACTICE") : t("السنوات السابقة", "PREVIOUS YEARS")} · ${i + 1}${state.currentUserIsAdmin && q.review_status ? ` · ${esc(q.review_status)}` : ""}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="live-options">${options.map((o, j) => `<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j, repairLigatures(o)))}</button>`).join("")}</div><div class="live-feedback" hidden></div>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">تعديل السؤال</button><button type="button" data-admin-delete-question="${q.id}">حذف السؤال</button></div>` : ""}<div class="question-tools"><button type="button" class="tool-icon favorite-toggle" data-favorite="${q.id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
+  return `<article class="live-question-card" data-question-card="${q.id}" data-lecture-id="${q.lecture_id || ""}" data-source-type="${source}"><div class="question-meta">${source === "practice" ? t("تدريب الدرس", "LESSON PRACTICE") : t("السنوات السابقة", "PREVIOUS YEARS")} · ${i + 1}${state.currentUserIsAdmin && q.review_status ? ` · ${esc(q.review_status)}` : ""}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="live-options">${options.map((o, j) => `<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j, repairLigatures(o)))}</button>`).join("")}</div><div class="live-feedback" hidden></div>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">${esc(t("تعديل السؤال", "Edit question"))}</button><button type="button" data-admin-delete-question="${q.id}">${esc(t("حذف السؤال", "Delete question"))}</button></div>` : ""}<div class="question-tools"><button type="button" class="tool-icon favorite-toggle" data-favorite="${q.id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
 }
+
+// A saved edit or a language switch redraws the cards from memory only.
+document.addEventListener("medq:question-saved", (event) => {
+  const updated = event.detail;
+  if (!lastLessonView || !updated) return;
+  const index = lastLessonView.rows.findIndex((x) => String(x.id) === String(updated.id));
+  if (index < 0) return;
+  lastLessonView.rows[index] = { ...lastLessonView.rows[index], ...updated };
+  renderLessonCards();
+});
+
+document.addEventListener("medq:language", () => {
+  if (lastLessonView) renderLessonCards();
+});
 
 export async function answerPractice(questionId, selected, card) {
   const buttons = [...card.querySelectorAll("[data-practice-answer]")];

@@ -5,6 +5,10 @@ import { $, esc, optionLabel, repairLigatures, say, state, t } from "./core.js";
 import { loadMistakes } from "./review.js";
 import { loadStats } from "./profile.js";
 
+// Tracks whether the running exam uses a timer, so a language switch can redraw
+// the runner's labels without touching a live countdown.
+let examHasTimer = false;
+
 export async function startExam() {
   const ids = [...document.querySelectorAll(".exam-lesson-check:checked")].map((x) => x.value);
   if (!ids.length) {
@@ -100,6 +104,7 @@ export async function startExam() {
           : t("⚑ وضع علامة للمراجعة", "⚑ Flag for review");
       }),
     );
+  examHasTimer = Boolean(time);
   if (time) startTimer(time * 60);
   else
     $("examRunnerSub").textContent = t(
@@ -235,3 +240,37 @@ export async function loadExamHistory() {
     }),
   );
 }
+
+// The exam runner redraws its own labels from the questions already loaded, so
+// switching language never sends another request.
+function refreshExamLabels() {
+  const root = $("examQuestions");
+  if (!root || !state.examQuestions.length) return;
+  root.querySelectorAll("[data-exam-q]").forEach((card, i) => {
+    const meta = card.querySelector(".question-meta");
+    if (meta)
+      meta.textContent = t(
+        `سؤال ${i + 1} / ${state.examQuestions.length}`,
+        `QUESTION ${i + 1} / ${state.examQuestions.length}`,
+      );
+    const chosen = state.examAnswers[card.dataset.examQ];
+    const answerState = card.querySelector(".answer-state");
+    if (answerState)
+      answerState.textContent =
+        chosen === undefined || chosen === null
+          ? t("لم تتم الإجابة بعد", "Not answered yet")
+          : t(`تم تحديد الإجابة: ${"ABCD"[chosen]}`, `Answer selected: ${"ABCD"[chosen]}`);
+    const flag = card.querySelector("[data-mark-review]");
+    if (flag)
+      flag.textContent = flag.classList.contains("marked-review")
+        ? t("⚑ تم وضع علامة للمراجعة", "⚑ Flagged for review")
+        : t("⚑ وضع علامة للمراجعة", "⚑ Flag for review");
+  });
+  if (!examHasTimer && $("examRunnerSub") && !$("submitCustomExam")?.hidden)
+    $("examRunnerSub").textContent = t(
+      "بدون مؤقت · لن تظهر الإجابات أو التفسيرات قبل التسليم.",
+      "No timer · answers and explanations stay hidden until you submit.",
+    );
+}
+
+document.addEventListener("medq:language", refreshExamLabels);

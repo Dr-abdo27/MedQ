@@ -228,7 +228,7 @@
               <p class="eyebrow" data-i18n="practiceEyebrow">STUDY AFTER EACH LESSON</p>
               <h1 data-i18n="practiceTitle">التدريب على الدروس</h1>
               <p class="muted" data-i18n="practiceDesc">
-                اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة الصحيحة والشرح بعد اختيارك.
+                اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة الصحيحة بعد اختيارك.
               </p>
             </div>
           </div>
@@ -508,16 +508,18 @@
           </div>
           <div class="stats-grid">
             <article class="stat-card">
-              <span data-i18n="registeredStudents">الطلاب المسجلون</span
-              ><strong id="adminStudentsCount">0</strong><small class="muted">Registered accounts</small>
+              <span data-i18n="registeredAccounts">الحسابات المسجلة</span
+              ><strong id="adminStudentsCount">0</strong
+              ><small class="muted">Registered accounts</small>
             </article>
             <article class="stat-card">
               <span data-i18n="publishedQuestions">الأسئلة المنشورة</span
-              ><strong id="adminQuestionsCount">0</strong><small class="muted">Approved questions</small>
+              ><strong id="adminQuestionsCount">0</strong
+              ><small class="muted">Approved questions</small>
             </article>
             <article class="stat-card">
               <span data-i18n="pendingReview">بانتظار المراجعة</span><strong id="adminPendingCount">0</strong
-              ><small class="warn-text" data-i18n="needsApproval">تحتاج اعتماد المسؤول</small>
+              ><small class="warn-text">Require admin approval</small>
             </article>
             <article class="stat-card">
               <span data-i18n="uploadedBooks">الكتب المرفوعة</span><strong id="adminBooksCount">0</strong
@@ -527,43 +529,58 @@
           <section class="panel admin-content-tools" id="invitationAdminPanel">
             <div class="panel-heading">
               <div>
-                <h2>إدارة أكواد الانضمام</h2>
-                <p class="muted">كل كود يسمح بإنشاء حساب طالب واحد فقط.</p>
+                <h2 data-i18n="invitationPanelTitle">إدارة أكواد الانضمام</h2>
+                <p class="muted" data-i18n="invitationPanelSub">
+                  كل كود يسمح بإنشاء حساب طالب واحد فقط.
+                </p>
               </div>
-              <button class="outline-btn" type="button" id="toggleInvitationCodes" aria-expanded="false">
+              <button class="outline-btn" type="button" id="toggleInvitationCodes" aria-expanded="false" data-i18n="showCodes">
                 إظهار الأكواد ▾
               </button>
             </div>
             <div class="form-grid">
               <label
-                >عدد الأكواد المطلوب إنشاؤها<input
+                ><span data-i18n="invitationCountLabel">عدد الأكواد المطلوب إنشاؤها</span
+                ><input
                   id="invitationCodeCount"
                   type="number"
                   min="1"
                   max="1000"
                   step="1"
+                  data-placeholder="invitationCountPlaceholder"
                   placeholder="مثال: 50"
               /></label>
             </div>
-            <button class="primary" type="button" id="generateInvitationCodes">إنشاء الأكواد</button>
+            <button class="primary" type="button" id="generateInvitationCodes" data-i18n="generateCodes">
+              إنشاء الأكواد
+            </button>
             <p class="form-note" id="invitationAdminMessage" role="status"></p>
             <div id="invitationCodesWrap" hidden>
               <div class="panel-heading">
-                <h3>قائمة الأكواد</h3>
+                <h3 data-i18n="codesListTitle">قائمة الأكواد</h3>
                 <div class="inline-actions">
-                  <button class="outline-btn danger-btn" type="button" id="deleteUnusedInvitationCodes">
+                  <button
+                    class="outline-btn danger-btn"
+                    type="button"
+                    id="deleteUnusedInvitationCodes"
+                    data-i18n="deleteUnusedCodes"
+                  >
                     حذف الأكواد الغير مستخدمة</button
-                  ><button class="outline-btn" type="button" id="refreshInvitationCodes">تحديث</button>
+                  ><button class="outline-btn" type="button" id="refreshInvitationCodes" data-i18n="refreshBtn">
+                    تحديث
+                  </button>
                 </div>
               </div>
-              <div id="invitationCodesList"><p class="muted">اضغط تحديث لعرض الأكواد.</p></div>
+              <div id="invitationCodesList">
+                <p class="muted" data-i18n="codesEmptyHint">اضغط تحديث لعرض الأكواد.</p>
+              </div>
             </div>
           </section>
           <section class="panel admin-content-tools">
-            <h2>إدارة السمسترات والمواد والدروس</h2>
+            <h2 data-i18n="catalogPanelTitle">إدارة السمسترات والمواد والدروس</h2>
             <div class="form-grid">
               <label
-                >السمستر<select id="adminSemester">
+                ><span data-i18n="semesterShort">السمستر</span><select id="adminSemester">
                   <option value="1">Semester 1</option>
                   <option value="2">Semester 2</option>
                   <option value="3">Semester 3</option>
@@ -575,33 +592,41 @@
                   <option value="9">Semester 9</option>
                   <option value="10">Semester 10</option>
                 </select></label
-              ><label>اسم المادة<input id="adminSubjectName" placeholder="Anatomy" /></label
               ><label
-                >وصف المادة<input id="adminSubjectDescription" placeholder="Subject description"
+                ><span data-i18n="subjectNameLabel">اسم المادة</span
+                ><input id="adminSubjectName" placeholder="Anatomy" /></label
+              ><label
+                ><span data-i18n="subjectDescriptionLabel">وصف المادة</span
+                ><input id="adminSubjectDescription" placeholder="Subject description"
               /></label>
             </div>
-            <button class="outline-btn" id="createSubject">إضافة المادة</button>
+            <button class="outline-btn" id="createSubject" data-i18n="addSubjectBtn">إضافة المادة</button>
             <hr />
             <div class="form-grid">
               <label
-                >المادة الحالية<select id="adminSubjectSelect">
+                ><span data-i18n="currentSubjectLabel">المادة الحالية</span
+                ><select id="adminSubjectSelect">
                   <option value="">اختر المادة</option>
                 </select></label
-              ><label>اسم الدرس<input id="adminLessonTitle" placeholder="Upper Limb" /></label>
+              ><label
+                ><span data-i18n="lessonNameLabel">اسم الدرس</span
+                ><input id="adminLessonTitle" placeholder="Upper Limb"
+              /></label>
             </div>
-            <button class="outline-btn" id="assignSubjectSemester">إسناد المادة للسمستر المحدد</button
-            ><button class="outline-btn" id="createLesson">إضافة الدرس</button>
+            <button class="outline-btn" id="assignSubjectSemester" data-i18n="assignSubjectSemesterBtn">
+              إسناد المادة للسمستر المحدد</button
+            ><button class="outline-btn" id="createLesson" data-i18n="addLessonBtn">إضافة الدرس</button>
             <p class="form-note" id="adminCatalogMessage"></p>
           </section>
           <section class="panel admin-content-tools">
-            <h2>إدارة حسابات الطلاب والسمستر</h2>
+            <h2 data-i18n="studentAccountsPanelTitle">إدارة حسابات الطلاب والسمستر</h2>
             <div class="form-grid">
               <label
-                >الطالب<select id="adminStudentSelect">
+                ><span data-i18n="studentLabel">الطالب</span><select id="adminStudentSelect">
                   <option value="">اختر الطالب</option>
                 </select></label
               ><label
-                >السمستر الجديد<select id="adminStudentSemester">
+                ><span data-i18n="newSemesterLabel">السمستر الجديد</span><select id="adminStudentSemester">
                   <option value="1">Semester 1</option>
                   <option value="2">Semester 2</option>
                   <option value="3">Semester 3</option>
@@ -615,14 +640,16 @@
                 </select></label
               >
             </div>
-            <button class="outline-btn" id="assignStudentSemester">حفظ سمستر الطالب</button>
+            <button class="outline-btn" id="assignStudentSemester" data-i18n="saveStudentSemesterBtn">
+              حفظ سمستر الطالب
+            </button>
             <p class="form-note" id="adminStudentMessage"></p>
           </section>
           <section class="panel admin-content-tools">
-            <h2>رفع ملف أسئلة جاهز</h2>
+            <h2 data-i18n="uploadPanelTitle">رفع ملف أسئلة جاهز</h2>
             <div class="form-grid">
               <label
-                >السمستر<select id="bookSemester">
+                ><span data-i18n="semesterShort">السمستر</span><select id="bookSemester">
                   <option value="1">Semester 1</option>
                   <option value="2">Semester 2</option>
                   <option value="3">Semester 3</option>
@@ -635,37 +662,44 @@
                   <option value="10">Semester 10</option>
                 </select></label
               ><label
-                >المادة<select id="bookSubject">
+                ><span data-i18n="subject">المادة</span><select id="bookSubject">
                   <option value="">اختر المادة</option>
                 </select></label
               ><label id="bookLessonWrap"
-                >الدرس (مطلوب لملف درس)<select id="bookLesson">
+                ><span data-i18n="lessonForFileLabel">الدرس (مطلوب لملف درس)</span
+                ><select id="bookLesson">
                   <option value="">اختر الدرس</option>
                 </select></label
               ><label
-                >نطاق الملف<select id="bookScope">
-                  <option value="whole_book">كتاب كامل</option>
-                  <option value="single_lesson">درس واحد</option>
+                ><span data-i18n="fileScopeLabel">نطاق الملف</span><select id="bookScope">
+                  <option value="whole_book" data-i18n="scopeWholeBook">كتاب كامل</option>
+                  <option value="single_lesson" data-i18n="scopeSingleLesson">درس واحد</option>
                 </select></label
               ><label
-                >نوع الأسئلة<select id="bookSource">
-                  <option value="practice">أسئلة تدريب</option>
-                  <option value="previous_year">سنوات سابقة</option>
+                ><span data-i18n="questionTypeLabel">نوع الأسئلة</span><select id="bookSource">
+                  <option value="practice" data-i18n="typePractice">أسئلة تدريب</option>
+                  <option value="previous_year" data-i18n="typePast">سنوات سابقة</option>
                 </select></label
               ><label
-                >طريقة نشر الأسئلة<select id="bookPublicationMode">
-                  <option value="review">انتظار مراجعة الأدمن</option>
-                  <option value="auto">نشر الأسئلة المكتملة بدون مراجعة</option>
+                ><span data-i18n="publishModeLabel">طريقة نشر الأسئلة</span
+                ><select id="bookPublicationMode">
+                  <option value="review" data-i18n="publishReview">انتظار مراجعة الأدمن</option>
+                  <option value="auto" data-i18n="publishAuto">نشر الأسئلة المكتملة بدون مراجعة</option>
                 </select></label
               ><input type="hidden" id="bookProcessingMode" value="extract" /><input
                 type="hidden"
                 id="bookTargetCount"
                 value="500"
-              /><label>ملف PDF<input type="file" id="bookUpload" accept="application/pdf" /></label>
+              /><label
+                ><span data-i18n="pdfFileLabel">ملف PDF</span
+                ><input type="file" id="bookUpload" accept="application/pdf"
+              /></label>
             </div>
-            <button class="primary" id="uploadBookButton">رفع PDF ومعالجة الأسئلة</button>
+            <button class="primary" id="uploadBookButton" data-i18n="uploadPdfBtn">
+              رفع PDF ومعالجة الأسئلة
+            </button>
             <p id="uploadName" class="form-note"></p>
-            <p class="muted">
+            <p class="muted" data-i18n="uploadPanelNote">
               ارفع ملف PDF يحتوي على أسئلة MCQ جاهزة واختياراتها ومفتاح الإجابات (يمكن أن يكون مفتاح الإجابات
               في نهاية الملف). سيتم استخراج الأسئلة الموجودة فقط دون توليد أسئلة جديدة. الملفات النصية PDF فقط
               حاليًا، والحد الأقصى 20MB. اختر هل تنتظر الأسئلة مراجعة الأدمن أم يُنشر تلقائيًا السؤال المكتمل
@@ -674,50 +708,63 @@
           </section>
           <details class="panel admin-content-tools admin-accordion">
             <summary>
-              <span><b>الكتب المحملة</b><small>عرض الملفات المرفوعة وإدارة حذفها</small></span
+              <span
+                ><b data-i18n="uploadedBooksTitle">الكتب المحملة</b
+                ><small data-i18n="uploadedBooksSub">عرض الملفات المرفوعة وإدارة حذفها</small></span
               ><span class="accordion-mark">＋</span>
             </summary>
             <div class="accordion-content">
               <div class="panel-heading">
                 <div>
-                  <h2>الملفات المرفوعة</h2>
-                  <p class="muted">اختر عند حذف كل كتاب هل تحتفظ بالأسئلة المستخرجة أم تحذفها معه.</p>
+                  <h2 data-i18n="uploadedFilesTitle">الملفات المرفوعة</h2>
+                  <p class="muted" data-i18n="uploadedFilesSub">
+                    اختر عند حذف كل كتاب هل تحتفظ بالأسئلة المستخرجة أم تحذفها معه.
+                  </p>
                 </div>
                 <div class="book-list-actions">
-                  <button class="outline-btn" id="refreshUploadedBooks">تحديث القائمة</button
-                  ><button class="outline-btn danger-btn" id="deleteAllBooks">حذف الكل</button>
+                  <button class="outline-btn" id="refreshUploadedBooks" data-i18n="refreshListBtn">
+                    تحديث القائمة</button
+                  ><button class="outline-btn danger-btn" id="deleteAllBooks" data-i18n="deleteAllBtn">
+                    حذف الكل
+                  </button>
                 </div>
               </div>
-              <div id="uploadedBooksList"><p class="muted">جارٍ تحميل الملفات...</p></div>
+              <div id="uploadedBooksList">
+                <p class="muted" data-i18n="uploadedBooksLoading">جارٍ تحميل الملفات...</p>
+              </div>
             </div>
           </details>
           <details class="panel admin-content-tools admin-accordion">
             <summary>
-              <span><b>إنشاء سؤال يدوي</b><small>إضافة سؤال جديد إلى قائمة المراجعة</small></span
+              <span
+                ><b data-i18n="manualQuestionTitle">إنشاء سؤال يدوي</b
+                ><small data-i18n="manualQuestionSub">إضافة سؤال جديد إلى قائمة المراجعة</small></span
               ><span class="accordion-mark">＋</span>
             </summary>
             <div class="accordion-content">
-              <h2>إضافة سؤال يدويًا إلى قائمة المراجعة</h2>
+              <h2 data-i18n="manualQuestionHeading">إضافة سؤال يدويًا إلى قائمة المراجعة</h2>
               <div class="form-grid">
                 <label
-                  >الدرس<select id="manualQuestionLesson">
+                  ><span data-i18n="lessonLabel">الدرس</span><select id="manualQuestionLesson">
                     <option value="">اختر الدرس</option>
                   </select></label
                 ><label
-                  >نوع السؤال<select id="manualQuestionSource">
-                    <option value="practice">تدريب</option>
-                    <option value="previous_year">سنوات سابقة</option>
+                  ><span data-i18n="questionTypeShort">نوع السؤال</span
+                  ><select id="manualQuestionSource">
+                    <option value="practice" data-i18n="practiceShort">تدريب</option>
+                    <option value="previous_year" data-i18n="pastShort">سنوات سابقة</option>
                   </select></label
                 ><label
-                  >الصعوبة<select id="manualQuestionDifficulty">
-                    <option value="easy">سهل</option>
-                    <option value="medium" selected>متوسط</option>
-                    <option value="hard">صعب</option>
+                  ><span data-i18n="difficulty">الصعوبة</span><select id="manualQuestionDifficulty">
+                    <option value="easy" data-i18n="levelEasy">سهل</option>
+                    <option value="medium" selected data-i18n="levelMedium">متوسط</option>
+                    <option value="hard" data-i18n="levelHard">صعب</option>
                   </select></label
                 >
               </div>
               <label
-                >نص السؤال<input
+                ><span data-i18n="questionTextLabel">نص السؤال</span
+                ><input
                   id="manualQuestionText"
                   type="text"
                   placeholder="Write the medical question in English"
@@ -728,32 +775,101 @@
                 ><label>Option C<input id="manualOption2" /></label
                 ><label>Option D<input id="manualOption3" /></label
                 ><label
-                  >الإجابة الصحيحة<select id="manualCorrect">
+                  ><span data-i18n="correctAnswerLabel">الإجابة الصحيحة</span
+                  ><select id="manualCorrect">
                     <option value="0">A</option>
                     <option value="1">B</option>
                     <option value="2">C</option>
                     <option value="3">D</option>
                   </select></label
                 ><label
-                  >الكتاب المصدر<select id="manualBookSelect">
+                  ><span data-i18n="sourceBookLabel">الكتاب المصدر</span
+                  ><select id="manualBookSelect">
                     <option value="">بدون كتاب مرتبط</option>
                   </select></label
-                ><label>رقم صفحة الكتاب<input id="manualSourcePage" type="number" min="1" /></label>
+                ><label
+                  ><span data-i18n="sourcePageLabel">رقم صفحة الكتاب</span
+                  ><input id="manualSourcePage" type="number" min="1"
+                /></label>
               </div>
-              <label>الشرح (بالإنجليزية)<textarea id="manualExplanation" rows="3"></textarea></label
-              ><button class="primary" id="saveManualQuestion">حفظ السؤال للمراجعة</button>
+              <label
+                ><span data-i18n="explanationLabel">الشرح (بالإنجليزية)</span
+                ><textarea id="manualExplanation" rows="3"></textarea></label
+              ><button class="primary" id="saveManualQuestion" data-i18n="saveQuestionForReviewBtn">
+                حفظ السؤال للمراجعة
+              </button>
               <p class="form-note" id="manualQuestionMessage"></p>
+            </div>
+          </details>
+          <details class="panel admin-content-tools admin-accordion" id="adminQuestionsPanel">
+            <summary>
+              <span
+                ><b data-i18n="questionListTitle">قائمة الأسئلة</b
+                ><small data-i18n="questionListSub"
+                  >تصفية الأسئلة وعرض الاختيارات والإجابة وتعديلها</small
+                ></span
+              ><span class="accordion-mark">＋</span>
+            </summary>
+            <div class="accordion-content">
+              <div class="form-grid">
+                <label
+                  ><span data-i18n="semesterShort">السمستر</span
+                  ><select id="questionFilterSemester"></select></label
+                ><label
+                  ><span data-i18n="subject">المادة</span><select id="questionFilterSubject">
+                    <option value="" data-i18n="allOption">الكل</option>
+                  </select></label
+                ><label
+                  ><span data-i18n="lessonLabel">الدرس</span><select id="questionFilterLesson">
+                    <option value="" data-i18n="allOption">الكل</option>
+                  </select></label
+                ><label
+                  ><span data-i18n="filterStatus">الحالة</span
+                  ><select id="questionFilterStatus">
+                    <option value="" data-i18n="statusAll">كل الحالات</option>
+                    <option value="pending" data-i18n="statusPending">بانتظار المراجعة</option>
+                    <option value="approved" data-i18n="statusApproved">معتمد</option>
+                    <option value="rejected" data-i18n="statusRejected">مرفوض</option>
+                  </select></label
+                >
+              </div>
+              <label class="inline-check"
+                ><input type="checkbox" id="questionFilterIncomplete" /><span
+                  data-i18n="filterIncompleteOnly"
+                  >الاختيارات الناقصة فقط</span
+                ></label
+              >
+              <label class="users-search"
+                ><span data-i18n="searchQuestionLabel">بحث في نص السؤال</span
+                ><input
+                  id="questionSearchInput"
+                  type="search"
+                  data-placeholder="searchQuestionPlaceholder"
+                  placeholder="اكتب كلمة من نص السؤال ثم Enter"
+              /></label>
+              <div class="practice-actions">
+                <button class="primary" type="button" id="loadQuestionsList" data-i18n="showQuestionsBtn">
+                  عرض الأسئلة</button
+                ><span class="muted" id="questionsListNote"></span>
+              </div>
+              <div id="adminQuestionsList">
+                <p class="muted" data-i18n="questionsEmptyHint">
+                  اختر السمستر ثم اضغط عرض الأسئلة لتحميل أول صفحة من الأسئلة.
+                </p>
+              </div>
             </div>
           </details>
           <div class="content-grid">
             <section class="panel">
               <div class="panel-heading">
                 <div>
-                  <h2>تغطية بنك الأسئلة</h2>
-                  <p>عدد الأسئلة المعتمدة والمعلقة في كل درس.</p>
+                  <h2 data-i18n="coverageTitle">تغطية بنك الأسئلة</h2>
+                  <p data-i18n="coverageSub">عدد الأسئلة المعتمدة والمعلقة في كل درس.</p>
                 </div>
               </div>
-              <button class="outline-btn" id="loadCoverage">عرض تغطية الدروس</button>
+              <button class="outline-btn" id="loadCoverage" data-i18n="showCoverageBtn">
+                عرض تغطية الدروس
+              </button>
               <div id="coverageRows"></div>
             </section>
             <section class="panel">
@@ -763,11 +879,17 @@
                   <p data-i18n="contentManagementSub">أدوات مبدئية للمسؤول</p>
                 </div>
               </div>
-              <p class="muted">تظهر طلبات مراجعة الأسئلة في مركز المراجعة بعد استيرادها.</p>
-              <button class="outline-btn full" id="loadPendingQuestions">تحميل الأسئلة المعلقة</button>
+              <p class="muted" data-i18n="contentToolsNote">
+                تظهر طلبات مراجعة الأسئلة في مركز المراجعة بعد استيرادها.
+              </p>
+              <button class="outline-btn full" id="loadPendingQuestions" data-i18n="loadPendingBtn">
+                تحميل الأسئلة المعلقة
+              </button>
               <div id="pendingQuestions"></div>
               <hr />
-              <button class="outline-btn full" id="loadQuestionReports">عرض بلاغات الطلاب</button>
+              <button class="outline-btn full" id="loadQuestionReports" data-i18n="showReportsBtn">
+                عرض بلاغات الطلاب
+              </button>
               <div id="questionReports"></div>
             </section>
           </div>
@@ -796,7 +918,7 @@
                   المسؤولون في مجموعة مستقلة أعلى القائمة، ثم الطلاب.
                 </p>
               </div>
-              <button class="outline-btn" id="refreshUsers">تحديث</button>
+              <button class="outline-btn" id="refreshUsers" data-i18n="refreshBtn">تحديث</button>
             </div>
             <label class="users-search"
               ><span data-i18n="usersSearch">بحث بالاسم أو البريد</span
@@ -812,6 +934,56 @@
         </section>
         <footer><span>© 2026 MedQ</span><span data-i18n="footerNote">منصة تعليمية طبية</span></footer>
       </main>
+    </div>
+    <div class="medq-modal" id="questionEditModal" hidden>
+      <div class="medq-modal-card" role="dialog" aria-modal="true" aria-labelledby="questionEditTitle">
+        <div class="medq-modal-head">
+          <h2 id="questionEditTitle" data-i18n="editQuestionTitle">تعديل السؤال</h2>
+          <button type="button" class="text-button" id="closeQuestionEdit" data-i18n="closeBtn">
+            إغلاق
+          </button>
+        </div>
+        <div class="medq-modal-body">
+          <label
+            ><span data-i18n="questionTextLabel">نص السؤال</span
+            ><textarea id="editQuestionText" rows="3" dir="ltr"></textarea>
+          </label>
+          <div class="form-grid">
+            <label>Option A<input id="editOption0" dir="ltr" /></label
+            ><label>Option B<input id="editOption1" dir="ltr" /></label
+            ><label>Option C<input id="editOption2" dir="ltr" /></label
+            ><label>Option D<input id="editOption3" dir="ltr" /></label
+            ><label
+              ><span data-i18n="correctAnswerLabel">الإجابة الصحيحة</span
+              ><select id="editCorrectOption">
+                <option value="">—</option>
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+              </select></label
+            ><label
+              ><span data-i18n="difficulty">مستوى الصعوبة</span><select id="editDifficulty">
+                <option value="easy" data-i18n="levelEasy">سهل</option>
+                <option value="medium" data-i18n="levelMedium">متوسط</option>
+                <option value="hard" data-i18n="levelHard">صعب</option>
+              </select></label
+            >
+          </div>
+          <label
+            ><span data-i18n="explanationLabel">الشرح (بالإنجليزية)</span
+            ><textarea id="editExplanation" rows="3" dir="ltr"></textarea>
+          </label>
+          <p class="form-note" id="questionEditMessage" role="status"></p>
+          <div class="practice-actions">
+            <button class="primary" type="button" id="saveQuestionEdit" data-i18n="saveQuestionBtn">
+              حفظ التعديلات</button
+            ><button class="outline-btn" type="button" id="cancelQuestionEdit" data-i18n="cancelBtn">
+              إلغاء
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>

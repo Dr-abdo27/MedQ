@@ -2,30 +2,91 @@
 // codes and the user list.
 
 import { db } from "./config.js";
-import { $, esc, isStaleProcessingJob, keyLetter, say, state } from "./core.js";
+import { $, esc, isStaleProcessingJob, keyLetter, repairLigatures, say, state, t } from "./core.js";
 import { fillAdminSubjectSelects, loadCatalog } from "./catalog.js";
 import { detect as detectAnswerKey } from "./answer-key-reader.js";
+
+const isEn = () => document.documentElement.lang === "en";
+
+const localeDate = (value) =>
+  value ? new Date(value).toLocaleString(isEn() ? "en-GB" : "ar-EG") : "";
+
+// Arabic counts a different form for 0, 1, 2, 3-10 and 11+, so the book row
+// builds its own label instead of printing "4 سؤال مستورد".
+function importedQuestionsLabel(count) {
+  const n = Number(count) || 0;
+  if (isEn()) return `${n} imported question${n === 1 ? "" : "s"}`;
+  if (n === 0) return "لا أسئلة مستوردة";
+  if (n === 1) return "سؤال واحد مستورد";
+  if (n === 2) return "سؤالان مستوردان";
+  if (n <= 10) return `${n} أسئلة مستوردة`;
+  return `${n} سؤالًا مستوردًا`;
+}
+
+// An account with no stored name is identified by its email, never "بدون اسم".
+const accountName = (user) => user?.full_name || user?.email || t("بدون اسم", "No name");
+
+const optionTexts = (question) =>
+  Array.from({ length: 4 }, (_, i) => String(question?.options?.[i] ?? ""));
+
+const hasIncompleteOptions = (question) => optionTexts(question).some((x) => !x.trim());
+
+const STATUS_LABELS = {
+  pending: ["بانتظار المراجعة", "Pending"],
+  approved: ["معتمد", "Approved"],
+  rejected: ["مرفوض", "Rejected"],
+};
+
+const statusLabel = (value) => {
+  const pair = STATUS_LABELS[String(value || "")];
+  return pair ? t(pair[0], pair[1]) : String(value || "");
+};
 
 export async function isAdmin() {
   const { data } = await db.from("user_roles").select("role");
   return (data || []).some((x) => x.role === "admin");
 }
 
+let uploadedBooksRows = [];
+
+function renderUploadedBooks() {
+  const root = $("uploadedBooksList");
+  if (!root) return;
+  if (!uploadedBooksRows.length) {
+    root.innerHTML = `<p class="muted">${esc(t("لا توجد ملفات مرفوعة.", "No uploaded files."))}</p>`;
+    return;
+  }
+  root.innerHTML = uploadedBooksRows
+    .map(
+      (row) =>
+        `<article class="live-question-card"><h3>${esc(row.filename)}</h3><p>${esc(row.semesterName)} · ${esc(row.subjectName)} · ${esc(importedQuestionsLabel(row.importedCount))} · ${esc(row.status)}</p><small class="muted">${esc(row.createdAt)}</small><div class="book-delete-actions"><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="preserve" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب فقط", "Delete the book only"))}</button><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="with_questions" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب مع أسئلته", "Delete the book and its questions"))}</button></div></article>`,
+    )
+    .join("");
+  root.querySelectorAll("[data-delete-uploaded-book]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const row = uploadedBooksRows.find((x) => String(x.id) === String(btn.dataset.deleteUploadedBook));
+      const mode = btn.dataset.deleteMode || "preserve";
+      if (await deleteBooks([row?.book], mode, btn)) await refreshBookAdminViews();
+    }),
+  );
+}
+
 export async function loadUploadedBooks() {
   const root = $("uploadedBooksList");
   if (!root) return;
-  root.innerHTML = '<p class="muted">جارٍ تحميل الملفات...</p>';
+  root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل الملفات...", "Loading files..."))}</p>`;
   const { data: books, error } = await db
     .from("books")
     .select("id,title,original_filename,storage_path,created_at,semester_id,subject_id")
     .order("created_at", { ascending: false })
     .limit(1000);
   if (error) {
-    root.textContent = "تعذر تحميل الملفات: " + error.message;
+    root.textContent = t("تعذر تحميل الملفات: ", "Could not load the files: ") + error.message;
     return;
   }
   if (!books?.length) {
-    root.innerHTML = '<p class="muted">لا توجد ملفات مرفوعة حتى الآن.</p>';
+    uploadedBooksRows = [];
+    root.innerHTML = `<p class="muted">${esc(t("لا توجد ملفات مرفوعة حتى الآن.", "No files uploaded yet."))}</p>`;
     return;
   }
   const { data: subjectRows } = await db
@@ -41,10 +102,10 @@ export async function loadUploadedBooks() {
     )
     .order("created_at", { ascending: false });
   if (jobsError) {
-    root.textContent = "تعذر تحميل سجل المعالجة: " + jobsError.message;
+    root.textContent = t("تعذر تحميل سجل المعالجة: ", "Could not load the processing log: ") + jobsError.message;
     return;
   }
-  const rows = [];
+  uploadedBooksRows = [];
   for (const book of books) {
     const related = (jobs || []).filter((j) => String(j.book_id) === String(book.id));
     let importedCount = 0;
@@ -58,25 +119,25 @@ export async function loadUploadedBooks() {
     const subject = (subjectRows || []).find((x) => String(x.id) === String(book.subject_id));
     const status =
       related
-        .map((j) => (isStaleProcessingJob(j) ? "معالجة متوقفة (يمكن حذفها)" : j.processing_status))
-        .join("، ") || "غير معالج";
-    const hasActiveProcessing = related.some(
-      (j) => j.processing_status === "processing" && !isStaleProcessingJob(j),
-    );
+        .map((j) =>
+          isStaleProcessingJob(j) ? t("معالجة متوقفة (يمكن حذفها)", "stalled (can be deleted)") : j.processing_status,
+        )
+        .join(isEn() ? ", " : "، ") || t("غير معالج", "not processed");
+    const busy = related.some((j) => j.processing_status === "processing" && !isStaleProcessingJob(j));
     const semester = state.semesters.find((x) => String(x.id) === String(book.semester_id));
-    rows.push(
-      `<article class="live-question-card"><h3>${esc(book.original_filename || book.title)}</h3><p>${esc(semester?.name || "سمستر غير محدد")} · ${esc(subject?.name || "مادة غير محددة")} · ${importedCount} سؤال مستورد · ${esc(status)}</p><small class="muted">${book.created_at ? new Date(book.created_at).toLocaleString("ar-EG") : ""}</small><div class="book-delete-actions"><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" data-delete-mode="preserve" ${hasActiveProcessing ? 'disabled title="المعالجة ما زالت نشطة"' : ""}>حذف الكتاب فقط</button><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(book.id)}" data-delete-mode="with_questions" ${hasActiveProcessing ? 'disabled title="المعالجة ما زالت نشطة"' : ""}>حذف الكتاب مع أسئلته</button></div></article>`,
-    );
+    uploadedBooksRows.push({
+      id: book.id,
+      book,
+      filename: book.original_filename || book.title,
+      semesterName: semester?.name || t("سمستر غير محدد", "No semester"),
+      subjectName: subject?.name || t("مادة غير محددة", "No subject"),
+      importedCount,
+      status,
+      busy,
+      createdAt: localeDate(book.created_at),
+    });
   }
-  root.innerHTML = rows.join("") || '<p class="muted">لا توجد ملفات مرفوعة.</p>';
-  root.querySelectorAll("[data-delete-uploaded-book]").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      const bookId = btn.dataset.deleteUploadedBook;
-      const book = books.find((x) => String(x.id) === String(bookId));
-      const mode = btn.dataset.deleteMode || "preserve";
-      if (await deleteBooks([book], mode, btn)) await refreshBookAdminViews();
-    }),
-  );
+  renderUploadedBooks();
 }
 
 export async function refreshBookAdminViews() {
@@ -86,7 +147,7 @@ export async function refreshBookAdminViews() {
     .order("created_at", { ascending: false });
   if ($("manualBookSelect"))
     $("manualBookSelect").innerHTML =
-      '<option value="">بدون كتاب مرتبط</option>' +
+      `<option value="">${esc(t("بدون كتاب مرتبط", "No linked book"))}</option>` +
       (remainingBooks || []).map((b) => `<option value="${b.id}">${esc(b.title)}</option>`).join("");
   await loadUploadedBooks();
   await loadAdminStats();
@@ -95,11 +156,11 @@ export async function refreshBookAdminViews() {
 export async function deleteBooks(books, mode = "preserve", button = null) {
   const selected = (books || []).filter(Boolean);
   if (!selected.length) {
-    alert("لا توجد كتب لحذفها.");
+    alert(t("لا توجد كتب لحذفها.", "There are no books to delete."));
     return false;
   }
   if (!["preserve", "with_questions"].includes(mode)) {
-    alert("اختيار الحذف غير صحيح.");
+    alert(t("اختيار الحذف غير صحيح.", "That delete option is not valid."));
     return false;
   }
   const ids = selected.map((b) => b.id);
@@ -108,29 +169,45 @@ export async function deleteBooks(books, mode = "preserve", button = null) {
     .select("id,book_id,processing_status,created_at,updated_at")
     .in("book_id", ids);
   if (jobsError) {
-    alert("تعذر فحص حالة معالجة الكتب: " + jobsError.message);
+    alert(t("تعذر فحص حالة معالجة الكتب: ", "Could not check the books' processing state: ") + jobsError.message);
     return false;
   }
   const active = (jobs || []).filter((j) => j.processing_status === "processing" && !isStaleProcessingJob(j));
   if (active.length) {
-    alert("هناك كتاب ما زالت معالجته نشطة. انتظر انتهاءها ثم حاول الحذف مرة أخرى.");
+    alert(
+      t(
+        "هناك كتاب ما زالت معالجته نشطة. انتظر انتهاءها ثم حاول الحذف مرة أخرى.",
+        "A book is still being processed. Wait for it to finish, then try again.",
+      ),
+    );
     return false;
   }
   const names = selected.map((b) => "• " + (b.original_filename || b.title)).join("\n");
   const destructive = mode === "with_questions";
   const description = destructive
-    ? "سيتم حذف ملفات الكتب والأسئلة المرتبطة بها من بنك الأسئلة. سيؤدي ذلك إلى حذف مفاتيح الإجابات وسجلات المحاولات والمفضلة والتقدم المرتبطة بهذه الأسئلة إذا كانت مرتبطة بها بعلاقات الحذف في قاعدة البيانات. لا يمكن التراجع عن هذا الإجراء."
-    : "سيتم حذف ملفات الكتب وسجلات الرفع فقط، مع الاحتفاظ بجميع الأسئلة المستخرجة ومفاتيح الإجابات وسجلات الطلاب ومراجع المصدر.";
-  if (!confirm(`${description}\n\n${names}\n\nهل تريد المتابعة؟`)) return false;
+    ? t(
+        "سيتم حذف ملفات الكتب والأسئلة المرتبطة بها من بنك الأسئلة. سيؤدي ذلك إلى حذف مفاتيح الإجابات وسجلات المحاولات والمفضلة والتقدم المرتبطة بهذه الأسئلة إذا كانت مرتبطة بها بعلاقات الحذف في قاعدة البيانات. لا يمكن التراجع عن هذا الإجراء.",
+        "The book files and their questions will be deleted from the question bank. Answer keys, attempts, favorites and progress tied to those questions are removed with them where the database relations cascade. This cannot be undone.",
+      )
+    : t(
+        "سيتم حذف ملفات الكتب وسجلات الرفع فقط، مع الاحتفاظ بجميع الأسئلة المستخرجة ومفاتيح الإجابات وسجلات الطلاب ومراجع المصدر.",
+        "Only the book files and their upload records are deleted. Every extracted question, answer key, student record and source reference is kept.",
+      );
+  if (!confirm(`${description}\n\n${names}\n\n${t("هل تريد المتابعة؟", "Continue?")}`)) return false;
   if (
     destructive &&
-    !confirm("تأكيد أخير: أنت تختار حذف الأسئلة المرتبطة بهذه الكتب أيضًا، وليس الملفات فقط. هل أنت متأكد؟")
+    !confirm(
+      t(
+        "تأكيد أخير: أنت تختار حذف الأسئلة المرتبطة بهذه الكتب أيضًا، وليس الملفات فقط. هل أنت متأكد؟",
+        "Final confirmation: you are deleting the questions linked to these books as well, not only the files. Are you sure?",
+      ),
+    )
   )
     return false;
   const originalText = button?.textContent;
   if (button) {
     button.disabled = true;
-    button.textContent = "جارٍ الحذف...";
+    button.textContent = t("جارٍ الحذف...", "Deleting...");
   }
   try {
     const paths = selected.map((b) => b.storage_path).filter(Boolean);
@@ -150,12 +227,17 @@ export async function deleteBooks(books, mode = "preserve", button = null) {
     }
     return true;
   } catch (error) {
-    alert("تعذر إكمال الحذف: " + (error?.message || String(error)) + "\nلم يتم إكمال حذف سجلات الكتب.");
+    alert(
+      t("تعذر إكمال الحذف: ", "Could not finish deleting: ") +
+        (error?.message || String(error)) +
+        "\n" +
+        t("لم يتم إكمال حذف سجلات الكتب.", "The book records were not deleted."),
+    );
     return false;
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = originalText || "حذف الكتاب";
+      button.textContent = originalText || t("حذف الكتاب", "Delete the book");
     }
   }
 }
@@ -184,8 +266,13 @@ export async function initAdmin() {
     const uploadLabel = bookFileInput.closest("label");
     const uploadTitle = uploadLabel?.querySelector("b");
     const uploadHint = uploadLabel?.querySelector("small");
-    if (uploadTitle) uploadTitle.textContent = "رفع ملف أسئلة (PDF أو DOCX)";
-    if (uploadHint) uploadHint.textContent = "PDF نصي أو Word DOCX فقط، بدون صور أو ملفات ممسوحة ضوئيًا";
+    if (uploadTitle)
+      uploadTitle.textContent = t("رفع ملف أسئلة (PDF أو DOCX)", "Upload a question file (PDF or DOCX)");
+    if (uploadHint)
+      uploadHint.textContent = t(
+        "PDF نصي أو Word DOCX فقط، بدون صور أو ملفات ممسوحة ضوئيًا",
+        "Text PDF or Word DOCX only, no images or scanned files",
+      );
   }
   if (globalSemester) {
     globalSemester.removeAttribute("hidden");
@@ -215,7 +302,7 @@ export async function initAdmin() {
     .order("created_at", { ascending: false });
   if ($("manualBookSelect"))
     $("manualBookSelect").innerHTML =
-      '<option value="">بدون كتاب مرتبط</option>' +
+      `<option value="">${esc(t("بدون كتاب مرتبط", "No linked book"))}</option>` +
       (bookRows || []).map((b) => `<option value="${b.id}">${esc(b.title)}</option>`).join("");
   await loadUploadedBooks();
   $("refreshUploadedBooks")?.addEventListener("click", loadUploadedBooks);
@@ -230,11 +317,14 @@ export async function initAdmin() {
       return;
     }
     if (!allBooks?.length) {
-      alert("لا توجد كتب مرفوعة لحذفها.");
+      alert(t("لا توجد كتب مرفوعة لحذفها.", "There are no uploaded books to delete."));
       return;
     }
     const choice = prompt(
-      "اختر نوع الحذف بكتابة الرقم:\n1 - حذف كل ملفات الكتب فقط مع الاحتفاظ بالأسئلة\n2 - حذف كل الكتب والأسئلة المرتبطة بها\n\nاكتب 1 أو 2",
+      t(
+        "اختر نوع الحذف بكتابة الرقم:\n1 - حذف كل ملفات الكتب فقط مع الاحتفاظ بالأسئلة\n2 - حذف كل الكتب والأسئلة المرتبطة بها\n\nاكتب 1 أو 2",
+        "Type the number of the delete mode:\n1 - Delete every book file only and keep the questions\n2 - Delete every book with its questions\n\nType 1 or 2",
+      ),
     );
     if (choice !== "1" && choice !== "2") return;
     if (await deleteBooks(allBooks, choice === "2" ? "with_questions" : "preserve", button))
@@ -247,26 +337,30 @@ export async function initAdmin() {
   const { data: adminUsers } = await db.rpc("admin_list_users");
   if ($("adminStudentSelect"))
     $("adminStudentSelect").innerHTML =
-      '<option value="">اختر الطالب</option>' +
+      `<option value="">${esc(t("اختر الطالب", "Choose a student"))}</option>` +
       (adminUsers || [])
         .filter((x) => x.role !== "admin")
         .map(
           (x) =>
-            `<option value="${x.user_id}">${esc(x.full_name || "Student")} · ${esc(state.semesters.find((s) => s.id === x.semester_id)?.name || "بدون سمستر")}</option>`,
+            `<option value="${x.user_id}">${esc(accountName(x))} · ${esc(state.semesters.find((s) => s.id === x.semester_id)?.name || t("بدون سمستر", "No semester"))}</option>`,
         )
         .join("");
   $("assignStudentSemester")?.addEventListener("click", async () => {
     const id = $("adminStudentSelect").value,
       semester_id = $("adminStudentSemester").value;
     if (!id) {
-      say("adminStudentMessage", "اختر الطالب.", true);
+      say("adminStudentMessage", t("اختر الطالب.", "Choose the student."), true);
       return;
     }
     const { error } = await db.rpc("admin_assign_student_semester", {
       p_user_id: id,
       p_semester_id: semester_id,
     });
-    say("adminStudentMessage", error ? error.message : "تم تحديث سمستر الطالب.", !!error);
+    say(
+      "adminStudentMessage",
+      error ? error.message : t("تم تحديث سمستر الطالب.", "The student's semester was updated."),
+      !!error,
+    );
     if (!error) {
       await loadAdminUsers();
     }
@@ -275,7 +369,7 @@ export async function initAdmin() {
     const subjectId = $("adminSubjectSelect").value,
       semester_id = $("adminSemester").value;
     if (!subjectId) {
-      say("adminCatalogMessage", "اختر المادة أولًا.", true);
+      say("adminCatalogMessage", t("اختر المادة أولًا.", "Choose the subject first."), true);
       return;
     }
     const { error } = await db.from("subjects").update({ semester_id }).eq("id", subjectId);
@@ -283,7 +377,7 @@ export async function initAdmin() {
       say("adminCatalogMessage", error.message, true);
       return;
     }
-    say("adminCatalogMessage", "تم إسناد المادة للسمستر.");
+    say("adminCatalogMessage", t("تم إسناد المادة للسمستر.", "The subject was assigned to the semester."));
     await loadCatalog();
     fillAdminSubjectSelects();
   });
@@ -296,7 +390,7 @@ export async function initAdmin() {
         description = $("adminSubjectDescription").value.trim(),
         semester_id = $("adminSemester").value;
       if (!name) {
-        say("adminCatalogMessage", "اكتب اسم المادة.", true);
+        say("adminCatalogMessage", t("اكتب اسم المادة.", "Type the subject name."), true);
         return;
       }
       createSubjectButton.dataset.busy = "1";
@@ -307,12 +401,16 @@ export async function initAdmin() {
           say("adminCatalogMessage", error.message, true);
           return;
         }
-        say("adminCatalogMessage", "تمت إضافة المادة.");
+        say("adminCatalogMessage", t("تمت إضافة المادة.", "The subject was added."));
         $("adminSubjectName").value = "";
         await loadCatalog();
         fillAdminSubjectSelects();
       } catch (error) {
-        say("adminCatalogMessage", error?.message || "حدث خطأ أثناء إضافة المادة.", true);
+        say(
+          "adminCatalogMessage",
+          error?.message || t("حدث خطأ أثناء إضافة المادة.", "Something went wrong while adding the subject."),
+          true,
+        );
       } finally {
         createSubjectButton.dataset.busy = "0";
         createSubjectButton.disabled = false;
@@ -327,7 +425,7 @@ export async function initAdmin() {
       const subject_id = $("adminSubjectSelect").value,
         title = $("adminLessonTitle").value.trim();
       if (!subject_id || !title) {
-        say("adminCatalogMessage", "اختر المادة واكتب اسم الدرس.", true);
+        say("adminCatalogMessage", t("اختر المادة واكتب اسم الدرس.", "Choose the subject and type the lesson name."), true);
         return;
       }
       const chosenSubject = state.subjects.find((x) => String(x.id) === String(subject_id));
@@ -335,7 +433,14 @@ export async function initAdmin() {
         state.activeAdminSemesterId &&
         String(chosenSubject?.semester_id) !== String(state.activeAdminSemesterId)
       ) {
-        say("adminCatalogMessage", "اختر مادة تابعة للسمستر النشط من أعلى الموقع.", true);
+        say(
+          "adminCatalogMessage",
+          t(
+            "اختر مادة تابعة للسمستر النشط من أعلى الموقع.",
+            "Choose a subject that belongs to the active semester selected at the top of the page.",
+          ),
+          true,
+        );
         return;
       }
       const next =
@@ -350,12 +455,16 @@ export async function initAdmin() {
           say("adminCatalogMessage", error.message, true);
           return;
         }
-        say("adminCatalogMessage", "تمت إضافة الدرس.");
+        say("adminCatalogMessage", t("تمت إضافة الدرس.", "The lesson was added."));
         $("adminLessonTitle").value = "";
         await loadCatalog();
         fillAdminSubjectSelects();
       } catch (error) {
-        say("adminCatalogMessage", error?.message || "حدث خطأ أثناء إضافة الدرس.", true);
+        say(
+          "adminCatalogMessage",
+          error?.message || t("حدث خطأ أثناء إضافة الدرس.", "Something went wrong while adding the lesson."),
+          true,
+        );
       } finally {
         createLessonButton.dataset.busy = "0";
         createLessonButton.disabled = false;
@@ -378,25 +487,31 @@ export async function initAdmin() {
         .toLowerCase();
       const supportedFile = fileExtension === "pdf" || fileExtension === "docx";
       if (!file || !subjectId) {
-        say("uploadName", "اختر المادة وملف PDF أو DOCX.", true);
+        say("uploadName", t("اختر المادة وملف PDF أو DOCX.", "Choose the subject and a PDF or DOCX file."), true);
         return;
       }
       if (!supportedFile) {
         say(
           "uploadName",
           fileExtension === "doc"
-            ? "صيغة DOC القديمة غير مدعومة مباشرة. احفظ الملف بصيغة DOCX ثم ارفعه."
-            : "نوع الملف غير مدعوم. اختر PDF نصيًا أو DOCX.",
+            ? t(
+                "صيغة DOC القديمة غير مدعومة مباشرة. احفظ الملف بصيغة DOCX ثم ارفعه.",
+                "The old DOC format is not supported directly. Save the file as DOCX, then upload it.",
+              )
+            : t(
+                "نوع الملف غير مدعوم. اختر PDF نصيًا أو DOCX.",
+                "That file type is not supported. Choose a text PDF or a DOCX.",
+              ),
           true,
         );
         return;
       }
       if (file.size > 20 * 1024 * 1024) {
-        say("uploadName", "الحد الأقصى لحجم الملف 20MB.", true);
+        say("uploadName", t("الحد الأقصى لحجم الملف 20MB.", "The maximum file size is 20MB."), true);
         return;
       }
       if ($("bookSource").value !== "previous_year" && scope === "single_lesson" && !lectureId) {
-        say("uploadName", "اختر الدرس الذي يخصه الملف.", true);
+        say("uploadName", t("اختر الدرس الذي يخصه الملف.", "Choose the lesson this file belongs to."), true);
         return;
       }
       const contentType =
@@ -406,13 +521,19 @@ export async function initAdmin() {
       const subject = state.subjects.find((x) => String(x.id) === String(subjectId));
       const semester_id = subject?.semester_id;
       if (!semester_id) {
-        say("uploadName", "المادة غير مرتبطة بسمستر.", true);
+        say("uploadName", t("المادة غير مرتبطة بسمستر.", "The subject is not linked to a semester."), true);
         return;
       }
       uploadBookButton.dataset.busy = "1";
       uploadBookButton.disabled = true;
       try {
-        say("uploadName", `1/3 جارٍ فحص الملف ومفتاح الإجابات محليًا دون ذكاء اصطناعي...`);
+        say(
+          "uploadName",
+          t(
+            "1/3 جارٍ فحص الملف ومفتاح الإجابات محليًا دون ذكاء اصطناعي...",
+            "1/3 Checking the file and the answer key locally, without AI...",
+          ),
+        );
         let visualAnswerKey = {};
         if (fileExtension === "pdf") {
           try {
@@ -421,13 +542,20 @@ export async function initAdmin() {
             if (visual.message) say("uploadName", visual.message);
           } catch (readerError) {
             console.warn("Visual answer-key reader:", readerError);
-            say("uploadName", "تعذر قراءة الدوائر بصريًا؛ ستتم محاولة قراءة مفتاح الإجابات النصي.");
+            say(
+              "uploadName",
+              t(
+                "تعذر قراءة الدوائر بصريًا؛ ستتم محاولة قراءة مفتاح الإجابات النصي.",
+                "The bubbles could not be read visually; the text answer key will be tried instead.",
+              ),
+            );
           }
         }
         const {
           data: { user },
         } = await db.auth.getUser();
-        if (!user) throw new Error("انتهت جلسة الدخول. سجّل الدخول مرة أخرى.");
+        if (!user)
+          throw new Error(t("انتهت جلسة الدخول. سجّل الدخول مرة أخرى.", "Your session ended. Sign in again."));
         const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         const path = `${user.id}/${Date.now()}-${safe}`;
         const uploaded = await db.storage
@@ -474,27 +602,39 @@ export async function initAdmin() {
         if (job.error) throw job.error;
         say(
           "uploadName",
-          "2/3 تم الرفع. جارٍ قراءة الملف واستخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...",
+          t(
+            "2/3 تم الرفع. جارٍ قراءة الملف واستخراج الأسئلة الموجودة ومطابقة مفتاح الإجابات...",
+            "2/3 Uploaded. Reading the file, extracting the questions it contains and matching the answer key...",
+          ),
         );
         const processed = await db.functions.invoke("process-book", {
           body: { job_id: job.data.id, visual_answer_key: visualAnswerKey },
         });
         if (processed.error)
           throw new Error(
-            `فشلت المعالجة: ${processed.data?.error || processed.error.message}. راجع سجل طلب المعالجة.`,
+            t("فشلت المعالجة: ", "Processing failed: ") +
+              `${processed.data?.error || processed.error.message}. ` +
+              t("راجع سجل طلب المعالجة.", "Check the processing job log."),
           );
         const result = processed.data || {};
-        say(
-          "uploadName",
-          `3/3 اكتملت المعالجة: تمت إضافة ${result.generated_count || 0} سؤالًا جديدًا ${publicationMode === "auto" ? "ونُشرت الأسئلة المكتملة تلقائيًا" : "إلى قائمة انتظار المراجعة"}، وتم تجاوز ${result.duplicate_count || 0} سؤال مكرر. ${publicationMode === "auto" ? "الأسئلة التي ينقصها السؤال أو الاختيارات أو الإجابة الصحيحة لم تُنشر." : "لن تظهر الأسئلة للطلاب قبل اعتمادها."}${result.warnings?.length ? " توجد ملاحظات على بعض الأسئلة؛ راجع سجل المعالجة." : ""}`,
-        );
+        const added = Number(result.generated_count || 0);
+        const skipped = Number(result.duplicate_count || 0);
+        const autoPublished = publicationMode === "auto";
+        const summary = isEn()
+          ? `3/3 Processing finished: ${added} new question(s) added ${autoPublished ? "and the complete ones published automatically" : "to the review queue"}, and ${skipped} duplicate question(s) skipped. ${autoPublished ? "Questions missing the text, the four options or the correct answer were not published." : "Questions stay hidden from students until they are approved."}${result.warnings?.length ? " Some questions carry notes; check the processing log." : ""}`
+          : `3/3 اكتملت المعالجة: تمت إضافة ${added} سؤالًا جديدًا ${autoPublished ? "ونُشرت الأسئلة المكتملة تلقائيًا" : "إلى قائمة انتظار المراجعة"}، وتم تجاوز ${skipped} سؤال مكرر. ${autoPublished ? "الأسئلة التي ينقصها السؤال أو الاختيارات أو الإجابة الصحيحة لم تُنشر." : "لن تظهر الأسئلة للطلاب قبل اعتمادها."}${result.warnings?.length ? " توجد ملاحظات على بعض الأسئلة؛ راجع سجل المعالجة." : ""}`;
+        say("uploadName", summary);
         $("bookUpload").value = "";
         await loadCatalog();
         fillAdminSubjectSelects();
         await loadUploadedBooks();
         await loadAdminStats();
       } catch (error) {
-        say("uploadName", error?.message || "حدث خطأ أثناء رفع ومعالجة الملف.", true);
+        say(
+          "uploadName",
+          error?.message || t("حدث خطأ أثناء رفع ومعالجة الملف.", "Something went wrong while uploading and processing the file."),
+          true,
+        );
       } finally {
         uploadBookButton.dataset.busy = "0";
         uploadBookButton.disabled = false;
@@ -509,7 +649,11 @@ export async function initAdmin() {
       explanation_excerpt = $("manualExplanation").value.trim(),
       source_page = $("manualSourcePage").value ? Number($("manualSourcePage").value) : null;
     if (!lecture_id || !question_text || options.some((x) => !x)) {
-      say("manualQuestionMessage", "اختر الدرس واكتب السؤال والاختيارات الأربعة.", true);
+      say(
+        "manualQuestionMessage",
+        t("اختر الدرس واكتب السؤال والاختيارات الأربعة.", "Choose the lesson and type the question and its four options."),
+        true,
+      );
       return;
     }
     const {
@@ -553,7 +697,13 @@ export async function initAdmin() {
       say("manualQuestionMessage", key.error.message, true);
       return;
     }
-    say("manualQuestionMessage", "تم حفظ السؤال في قائمة المراجعة، ولن يظهر للطلاب قبل اعتماده.");
+    say(
+      "manualQuestionMessage",
+      t(
+        "تم حفظ السؤال في قائمة المراجعة، ولن يظهر للطلاب قبل اعتماده.",
+        "The question was saved to the review queue and stays hidden from students until it is approved.",
+      ),
+    );
     [
       "manualQuestionText",
       "manualOption0",
@@ -566,21 +716,44 @@ export async function initAdmin() {
   });
   $("loadCoverage")?.addEventListener("click", loadCoverage);
   $("loadQuestionReports")?.addEventListener("click", loadQuestionReports);
+  // A whole-book file has no single lesson, so its picker stays disabled.
+  const syncBookLessonState = () => {
+    const lesson = $("bookLesson");
+    if (!lesson) return;
+    const wholeBook = $("bookSource")?.value === "previous_year" || $("bookScope")?.value === "whole_book";
+    lesson.disabled = wholeBook;
+    if (wholeBook) lesson.value = "";
+  };
+  $("bookScope")?.addEventListener("change", syncBookLessonState);
+  $("bookSource")?.addEventListener("change", syncBookLessonState);
+  syncBookLessonState();
+  setupQuestionList();
+  document.addEventListener("medq:language", () => {
+    syncBookLessonState();
+    refreshAdminLabels();
+  });
   await loadAdminStats();
   $("loadPendingQuestions")?.addEventListener("click", loadPendingQuestions);
 }
 
 export async function loadAdminStats() {
   const requests = await Promise.all([
-    db.from("user_roles").select("user_id").eq("role", "student"),
+    // Every account, students and administrators, so the card cannot read 0
+    // while the admin accounts exist.
+    db.from("user_roles").select("user_id"),
     db.from("questions").select("id", { count: "exact", head: true }).eq("review_status", "approved"),
-    db.from("questions").select("id", { count: "exact", head: true }).eq("review_status", "pending"),
+    // Pending questions are counted without the ones that still have an empty
+    // option: those never reach the review queue, so counting them here would
+    // promise reviews that the queue does not offer.
+    db.from("questions").select("id,options").eq("review_status", "pending"),
     db.from("books").select("id", { count: "exact", head: true }),
   ]);
+  const accountIds = new Set((requests[0].data || []).map((row) => row.user_id));
+  const reviewablePending = (requests[2].data || []).filter((row) => !hasIncompleteOptions(row)).length;
   const values = [
-    requests[0].data?.length ?? "—",
+    requests[0].data ? accountIds.size : "—",
     requests[1].count ?? "—",
-    requests[2].count ?? "—",
+    requests[2].data ? reviewablePending : "—",
     requests[3].count ?? "—",
   ];
   ["adminStudentsCount", "adminQuestionsCount", "adminPendingCount", "adminBooksCount"].forEach((id, i) => {
@@ -588,9 +761,25 @@ export async function loadAdminStats() {
   });
 }
 
+let coverageRows = null;
+
+function renderCoverage() {
+  const root = $("coverageRows");
+  if (!root) return;
+  if (coverageRows === null) return;
+  root.innerHTML =
+    coverageRows
+      .map(
+        (x) =>
+          `<div class="performance-row"><b>${esc(x.subject_name)} · ${esc(x.lecture_title)}</b><span>${esc(t("منشور", "Published"))}: ${x.published_questions} · ${esc(t("معلق", "Pending"))}: ${x.pending_questions}</span></div>`,
+      )
+      .join("") || `<p class="muted">${esc(t("لا توجد دروس حتى الآن.", "No lessons yet."))}</p>`;
+}
+
 export async function loadCoverage() {
   const root = $("coverageRows");
-  root.innerHTML = "<p>جارٍ التحميل...</p>";
+  if (!root) return;
+  root.innerHTML = `<p>${esc(t("جارٍ التحميل...", "Loading..."))}</p>`;
   let coverageQuery = db
     .from("admin_question_coverage")
     .select("*")
@@ -603,18 +792,13 @@ export async function loadCoverage() {
     root.textContent = error.message;
     return;
   }
-  root.innerHTML =
-    (data || [])
-      .map(
-        (x) =>
-          `<div class="performance-row"><b>${esc(x.subject_name)} · ${esc(x.lecture_title)}</b><span>منشور: ${x.published_questions} · معلق: ${x.pending_questions}</span></div>`,
-      )
-      .join("") || '<p class="muted">لا توجد دروس حتى الآن.</p>';
+  coverageRows = data || [];
+  renderCoverage();
 }
 
 export async function loadQuestionReports() {
   const root = $("questionReports");
-  root.innerHTML = "<p>جارٍ التحميل...</p>";
+  root.innerHTML = `<p>${esc(t("جارٍ التحميل...", "Loading..."))}</p>`;
   const { data, error } = await db
     .from("question_reports")
     .select("id,question_id,report_text,status,created_at")
@@ -628,9 +812,9 @@ export async function loadQuestionReports() {
     (data || [])
       .map(
         (r) =>
-          `<article class="live-question-card"><p><b>بلاغ طالب</b> · ${esc(r.status)}</p><p>${esc(r.report_text || "بدون تفاصيل إضافية")}</p><button class="outline-btn" data-report-status="resolved" data-report-id="${r.id}">تمت المراجعة</button> <button class="outline-btn" data-report-status="rejected" data-report-id="${r.id}">رفض البلاغ</button></article>`,
+          `<article class="live-question-card"><p><b>${esc(t("بلاغ طالب", "Student report"))}</b> · ${esc(r.status)}</p><p>${esc(r.report_text || t("بدون تفاصيل إضافية", "No further details"))}</p><button class="outline-btn" data-report-status="resolved" data-report-id="${r.id}">${esc(t("تمت المراجعة", "Reviewed"))}</button> <button class="outline-btn" data-report-status="rejected" data-report-id="${r.id}">${esc(t("رفض البلاغ", "Reject the report"))}</button></article>`,
       )
-      .join("") || '<p class="muted">لا توجد بلاغات.</p>';
+      .join("") || `<p class="muted">${esc(t("لا توجد بلاغات.", "No reports."))}</p>`;
   root.querySelectorAll("[data-report-id]").forEach((b) =>
     b.addEventListener("click", async () => {
       const { error } = await db
@@ -646,10 +830,34 @@ export async function loadQuestionReports() {
   );
 }
 
+let pendingRows = [];
+
+function pendingCardHtml(q) {
+  const options = optionTexts(q);
+  const incomplete = hasIncompleteOptions(q);
+  const answer = keyLetter(q.correct_option);
+  return `<article class="live-question-card admin-question-row" data-question-id="${esc(q.id)}" data-incomplete-options="${incomplete ? "true" : "false"}"><h3>${esc(repairLigatures(q.question_text))}</h3><div class="admin-question-options">${options.map((o, i) => `<div class="admin-option">${"ABCD"[i]}. ${esc(o ? repairLigatures(o) : t("— اختيار ناقص —", "— missing option —"))}</div>`).join("")}</div><p>${esc(t("الإجابة الصحيحة", "Correct answer"))}: ${answer ? `<b>${answer}</b>` : `<span class="warn-text">${esc(t("لا توجد إجابة محفوظة بعد", "No correct answer saved yet"))}</span>`} · ${esc(q.difficulty || "")}</p><p>${esc(repairLigatures(q.explanation_excerpt || ""))}</p>${incomplete ? `<p class="warn-text">${esc(t("السؤال يحتوي على اختيارات ناقصة؛ استكملها قبل الاعتماد.", "The question has incomplete options; fill them before approving."))}</p>` : ""}<small class="muted">${esc(q.source_type || "")} · ${esc(q.source_reference || "")}</small><div><button class="outline-btn" data-pending-edit="${esc(q.id)}">${esc(t("استكمال/تعديل", "Complete / edit"))}</button> <button class="outline-btn" data-review="${esc(q.id)}" data-status="approved">${esc(t("اعتماد", "Approve"))}</button> <button class="outline-btn" data-review="${esc(q.id)}" data-status="rejected">${esc(t("رفض", "Reject"))}</button> <button class="outline-btn" data-pending-delete="${esc(q.id)}">${esc(t("حذف", "Delete"))}</button></div></article>`;
+}
+
+// The queue is re-rendered from the rows already in memory after an edit or a
+// decision, so no extra request is sent for it.
+function renderPendingQuestions() {
+  const root = $("pendingQuestions");
+  if (!root) return;
+  if (!pendingRows.length) {
+    root.innerHTML = `<p class="muted">${esc(t("لا توجد أسئلة معلقة للمراجعة.", "No pending questions to review."))}</p>`;
+    return;
+  }
+  root.innerHTML =
+    `<div class="pending-bulk-actions"><button type="button" class="primary" id="approveAllPending">${esc(t(`الموافقة على الكل (${pendingRows.length})`, `Approve all (${pendingRows.length})`))}</button></div>` +
+    pendingRows.map(pendingCardHtml).join("");
+  bindPendingActions(root);
+}
+
 export async function loadPendingQuestions() {
   const root = $("pendingQuestions");
   if (!root) return;
-  root.innerHTML = "<p>جارٍ التحميل...</p>";
+  root.innerHTML = `<p>${esc(t("جارٍ التحميل...", "Loading..."))}</p>`;
   const { data, error } = await db
     .from("admin_question_review")
     .select(
@@ -657,54 +865,35 @@ export async function loadPendingQuestions() {
     )
     .eq("review_status", "pending")
     .eq("semester_id", state.activeAdminSemesterId)
-    .limit(100);
+    .limit(300);
   if (error) {
     root.textContent = error.message;
     return;
   }
-  if (!data?.length) {
-    root.innerHTML = '<p class="muted">لا توجد أسئلة معلقة للمراجعة.</p>';
-    return;
-  }
-  root.innerHTML =
-    `<div class="pending-bulk-actions"><button type="button" class="primary" id="approveAllPending">الموافقة على الكل (${data.length})</button></div>` +
-    data
-      .map((q) => {
-        const incompleteOptions =
-          !Array.isArray(q.options) ||
-          q.options.length !== 4 ||
-          q.options.some((o) => !String(o || "").trim());
-        return `<article class="live-question-card" data-incomplete-options="${incompleteOptions ? "true" : "false"}"><h3>${esc(q.question_text)}</h3><p>${(q.options || []).map((o, i) => `${"ABCD"[i]}. ${esc(o || "— اختيار ناقص —")}`).join("<br>")}</p><p>Correct option: ${keyLetter(q.correct_option) || "—"} · ${esc(q.difficulty || "")}</p><p>${esc(q.explanation_excerpt || "")}</p>${incompleteOptions ? '<p class="warn-text">السؤال يحتوي على اختيارات ناقصة؛ استكملها قبل الاعتماد.</p>' : ""}<small class="muted">${esc(q.source_type || "")} · ${esc(q.source_reference || "")}</small><div><button class="outline-btn" data-pending-edit="${q.id}">استكمال/تعديل</button> <button class="outline-btn" data-review="${q.id}" data-status="approved">اعتماد</button> <button class="outline-btn" data-review="${q.id}" data-status="rejected">رفض</button> <button class="outline-btn" data-pending-delete="${q.id}">حذف</button></div></article>`;
-      })
-      .join("");
+  // A question with an empty option is never put in front of the reviewer: it
+  // stays pending in the database and is reached through the "incomplete
+  // options" filter of the question list instead.
+  pendingRows = (data || []).filter((row) => !hasIncompleteOptions(row));
+  renderPendingQuestions();
+}
+
+function bindPendingActions(root) {
   root.querySelectorAll("[data-pending-edit]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const card = b.closest("article");
-      const q = data.find((x) => String(x.id) === String(b.dataset.pendingEdit));
-      if (!q) return;
-      const question_text = prompt("نص السؤال:", q.question_text || "");
-      if (question_text === null || !question_text.trim()) return;
-      const options = ["A", "B", "C", "D"].map((letter, i) =>
-        prompt(`نص الاختيار ${letter}:`, String(q.options?.[i] || "")),
-      );
-      if (options.some((x) => x === null)) return;
-      if (options.some((x) => !x.trim())) {
-        alert("يجب استكمال الاختيارات الأربعة قبل الحفظ.");
-        return;
-      }
-      const { error } = await db
-        .from("questions")
-        .update({ question_text: question_text.trim(), options: options.map((x) => x.trim()) })
-        .eq("id", b.dataset.pendingEdit);
-      if (error) {
-        alert("تعذر حفظ التعديلات: " + error.message);
-        return;
-      }
-      await loadPendingQuestions();
+    b.addEventListener("click", () => {
+      const q = pendingRows.find((x) => String(x.id) === String(b.dataset.pendingEdit));
+      if (q) openQuestionEditor(q);
     }),
   );
   $("approveAllPending")?.addEventListener("click", async () => {
-    if (!confirm("اعتماد جميع الأسئلة المعلقة في السمستر الحالي؟")) return;
+    if (
+      !confirm(
+        t(
+          "اعتماد جميع الأسئلة المعلقة في السمستر الحالي؟",
+          "Approve every pending question in the current semester?",
+        ),
+      )
+    )
+      return;
     const { data: approvedCount, error } = await db.rpc("admin_approve_all_pending_questions", {
       p_semester_id: state.activeAdminSemesterId,
     });
@@ -714,54 +903,42 @@ export async function loadPendingQuestions() {
     }
     say(
       "adminCatalogMessage",
-      `تم اعتماد ${approvedCount || 0} سؤال مكتمل. الأسئلة التي ينقصها السؤال أو الاختيارات أو مفتاح الإجابة ظلت في قائمة المراجعة.`,
+      t(
+        `تم اعتماد ${approvedCount || 0} سؤال مكتمل. الأسئلة التي ينقصها السؤال أو الاختيارات أو مفتاح الإجابة ظلت في قائمة المراجعة.`,
+        `${approvedCount || 0} complete question(s) were approved. Questions missing the text, the options or the answer key stayed in the review queue.`,
+      ),
     );
     await loadPendingQuestions();
     await loadAdminStats();
   });
   root.querySelectorAll("[data-review]").forEach((b) =>
     b.addEventListener("click", async () => {
-      const card = b.closest("article");
+      const id = b.dataset.review;
+      const reviewed = pendingRows.find((x) => String(x.id) === String(id));
+      if (b.dataset.status === "approved") {
+        if (hasIncompleteOptions(reviewed)) {
+          alert(
+            t(
+              "لا يمكن اعتماد السؤال قبل استكمال الاختيارات الأربعة. اضغط استكمال/تعديل أولًا.",
+              "The question cannot be approved before its four options are filled. Press Complete / edit first.",
+            ),
+          );
+          return;
+        }
+        if (!keyLetter(reviewed?.correct_option)) {
+          // No stored key: the editor is where it gets added, then approve again.
+          openQuestionEditor(reviewed, {
+            message: t(
+              "هذا السؤال ليس له إجابة صحيحة محفوظة. اختر الإجابة ثم احفظ، وبعدها اضغط اعتماد.",
+              "This question has no saved correct answer. Pick the answer, save, then press Approve.",
+            ),
+          });
+          return;
+        }
+      }
       const {
         data: { user },
       } = await db.auth.getUser();
-      if (b.dataset.status === "approved") {
-        if (card?.dataset.incompleteOptions === "true") {
-          alert("لا يمكن اعتماد السؤال قبل استكمال الاختيارات الأربعة. اضغط استكمال/تعديل أولًا.");
-          return;
-        }
-        const reviewed = data.find((x) => String(x.id) === String(b.dataset.review));
-        let correct = keyLetter(reviewed?.correct_option);
-        if (!correct) {
-          const entered = prompt(
-            "هذا السؤال ليس له مفتاح إجابة محفوظ. اكتب الإجابة الصحيحة بعد مراجعتها (A أو B أو C أو D):",
-          );
-          if (entered === null) return;
-          correct = entered.trim().toUpperCase();
-          if (!["A", "B", "C", "D"].includes(correct)) {
-            alert("الإجابة يجب أن تكون A أو B أو C أو D.");
-            return;
-          }
-          let { error: keyError } = await db
-            .from("question_keys")
-            .upsert(
-              { question_id: b.dataset.review, correct_option: correct },
-              { onConflict: "question_id" },
-            );
-          if (keyError) {
-            ({ error: keyError } = await db
-              .from("question_keys")
-              .upsert(
-                { question_id: b.dataset.review, correct_option: String("ABCD".indexOf(correct)) },
-                { onConflict: "question_id" },
-              ));
-          }
-          if (keyError) {
-            alert("تعذر حفظ الإجابة الصحيحة: " + keyError.message);
-            return;
-          }
-        }
-      }
       const { error } = await db
         .from("questions")
         .update({
@@ -770,23 +947,426 @@ export async function loadPendingQuestions() {
           reviewed_by: user.id,
           reviewed_at: new Date().toISOString(),
         })
-        .eq("id", b.dataset.review);
+        .eq("id", id);
       if (error) {
         alert(error.message);
         return;
       }
-      card?.remove();
+      pendingRows = pendingRows.filter((row) => String(row.id) !== String(id));
+      renderPendingQuestions();
     }),
   );
   root.querySelectorAll("[data-pending-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
-      if (!confirm("حذف السؤال نهائيًا؟")) return;
-      const { error } = await db.from("questions").delete().eq("id", b.dataset.pendingDelete);
+      if (!confirm(t("حذف السؤال نهائيًا؟", "Delete the question permanently?"))) return;
+      const id = b.dataset.pendingDelete;
+      const { error } = await db.from("questions").delete().eq("id", id);
       if (error) {
         alert(error.message);
         return;
       }
-      b.closest("article").remove();
+      pendingRows = pendingRows.filter((row) => String(row.id) !== String(id));
+      questionRows = questionRows.filter((row) => String(row.id) !== String(id));
+      renderPendingQuestions();
+      renderQuestionRows();
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Question editor: one panel for the whole question instead of a chain of
+// prompt() boxes. It also works for a question that has no answer key yet.
+// ---------------------------------------------------------------------------
+
+let editingQuestionId = null;
+
+export function openQuestionEditor(question, options = {}) {
+  const modal = $("questionEditModal");
+  if (!modal || !question) return;
+  editingQuestionId = String(question.id);
+  const title = $("questionEditTitle");
+  if (title) title.textContent = t("تعديل السؤال", "Edit question");
+  $("editQuestionText").value = question.question_text || "";
+  optionTexts(question).forEach((value, i) => {
+    const input = $(`editOption${i}`);
+    if (input) input.value = value;
+  });
+  $("editCorrectOption").value = keyLetter(question.correct_option) || "";
+  $("editDifficulty").value = ["easy", "medium", "hard"].includes(String(question.difficulty))
+    ? question.difficulty
+    : "medium";
+  $("editExplanation").value = question.explanation_excerpt || "";
+  say("questionEditMessage", options.message || "", Boolean(options.message));
+  modal.hidden = false;
+  document.body.classList.add("medq-modal-open");
+  $("editQuestionText")?.focus();
+}
+
+export function closeQuestionEditor() {
+  const modal = $("questionEditModal");
+  if (modal) modal.hidden = true;
+  document.body.classList.remove("medq-modal-open");
+  editingQuestionId = null;
+}
+
+// Saves the correct answer without depending on a unique constraint on
+// question_keys.question_id: update the row when it exists, insert it when it
+// does not, and fall back to the numeric index only if the insert is refused.
+async function saveQuestionKey(questionId, letter, explanation) {
+  const updated = await db
+    .from("question_keys")
+    .update({ correct_option: letter, explanation })
+    .eq("question_id", questionId)
+    .select("question_id");
+  if (!updated.error && (updated.data || []).length) return null;
+  const inserted = await db
+    .from("question_keys")
+    .insert({ question_id: questionId, correct_option: letter, explanation });
+  if (!inserted.error) return null;
+  // A duplicate means the row is there already, so the update above applied.
+  if (inserted.error.code === "23505") return null;
+  const numeric = await db
+    .from("question_keys")
+    .insert({ question_id: questionId, correct_option: String("ABCD".indexOf(letter)), explanation });
+  return numeric.error || null;
+}
+
+async function saveQuestionEditor() {
+  const button = $("saveQuestionEdit");
+  const id = editingQuestionId;
+  if (!button || !id) return;
+  const question_text = $("editQuestionText").value.trim();
+  const options = [0, 1, 2, 3].map((i) => $(`editOption${i}`).value.trim());
+  const correct = $("editCorrectOption").value;
+  const difficulty = $("editDifficulty").value;
+  const explanation = $("editExplanation").value.trim();
+  if (!question_text) {
+    say("questionEditMessage", t("اكتب نص السؤال أولًا.", "Type the question text first."), true);
+    return;
+  }
+  button.disabled = true;
+  try {
+    const { error } = await db
+      .from("questions")
+      .update({ question_text, options, difficulty, explanation_excerpt: explanation })
+      .eq("id", id);
+    if (error) {
+      say("questionEditMessage", error.message, true);
+      return;
+    }
+    if (correct) {
+      const keyError = await saveQuestionKey(id, correct, explanation);
+      if (keyError) {
+        say(
+          "questionEditMessage",
+          t("تم حفظ نص السؤال، لكن تعذر حفظ الإجابة الصحيحة: ", "The question text was saved but the correct answer could not be: ") +
+            keyError.message,
+          true,
+        );
+        return;
+      }
+    } else {
+      // An empty answer means "no key yet": the key row goes away and the
+      // explanation stays on the question itself.
+      const { error: clearError } = await db.from("question_keys").delete().eq("question_id", id);
+      if (clearError) {
+        say(
+          "questionEditMessage",
+          t("تعذر مسح الإجابة الصحيحة: ", "The correct answer could not be cleared: ") + clearError.message,
+          true,
+        );
+        return;
+      }
+    }
+    applyQuestionEdit({
+      id,
+      question_text,
+      options,
+      correct_option: correct ? "ABCD".indexOf(correct) : null,
+      difficulty,
+      explanation_excerpt: explanation,
+    });
+    say("questionEditMessage", t("تم حفظ التعديلات.", "Changes saved."));
+    setTimeout(closeQuestionEditor, 900);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Writes the saved question back into the lists already on the screen, so the
+// admin sees the result without a reload and without a new request.
+function applyQuestionEdit(updated) {
+  if (questionRows.some((row) => String(row.id) === String(updated.id))) {
+    questionRows = questionRows.map((row) => (String(row.id) === String(updated.id) ? { ...row, ...updated } : row));
+    renderQuestionRows();
+  }
+  const index = pendingRows.findIndex((row) => String(row.id) === String(updated.id));
+  if (index >= 0) {
+    if (hasIncompleteOptions(updated)) pendingRows.splice(index, 1);
+    else pendingRows[index] = { ...pendingRows[index], ...updated };
+    renderPendingQuestions();
+  }
+  // A question card open on the practice or past-years page redraws itself from
+  // its own copy of the row.
+  document.dispatchEvent(new CustomEvent("medq:question-saved", { detail: updated }));
+}
+
+function setupQuestionEditor() {
+  $("saveQuestionEdit")?.addEventListener("click", saveQuestionEditor);
+  $("cancelQuestionEdit")?.addEventListener("click", closeQuestionEditor);
+  $("closeQuestionEdit")?.addEventListener("click", closeQuestionEditor);
+  $("questionEditModal")?.addEventListener("click", (event) => {
+    if (event.target === $("questionEditModal")) closeQuestionEditor();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("questionEditModal") && !$("questionEditModal").hidden) closeQuestionEditor();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Question list with filters. One bounded query per filter change; the text box
+// and the "incomplete options" switch filter the rows already loaded, and Enter
+// (or the button) searches the whole set with a single query.
+// ---------------------------------------------------------------------------
+
+const QUESTION_PAGE_SIZE = 200;
+let questionRows = [];
+let questionRowsCapped = false;
+
+function questionRowHtml(q) {
+  const options = optionTexts(q);
+  const answer = keyLetter(q.correct_option);
+  const incomplete = hasIncompleteOptions(q);
+  const lecture = state.lectures.find((x) => String(x.id) === String(q.lecture_id));
+  const subject = state.subjects.find((x) => String(x.id) === String(lecture?.subject_id));
+  return `<article class="live-question-card admin-question-row" data-question-id="${esc(q.id)}"><div class="question-meta">${esc(statusLabel(q.review_status))}${subject ? " · " + esc(subject.name) : ""}${lecture ? " · " + esc(lecture.title) : ""}</div><h3>${esc(repairLigatures(q.question_text || ""))}</h3><div class="admin-question-options">${options
+    .map(
+      (o, i) =>
+        `<div class="admin-option${answer === "ABCD"[i] ? " is-correct" : ""}">${"ABCD"[i]}. ${esc(o ? repairLigatures(o) : t("— اختيار ناقص —", "— missing option —"))}</div>`,
+    )
+    .join("")}</div><p class="admin-question-answer">${esc(t("الإجابة الصحيحة", "Correct answer"))}: ${answer ? `<b>${answer}</b>` : `<span class="warn-text">${esc(t("لا توجد إجابة محفوظة بعد", "No correct answer saved yet"))}</span>`}</p>${incomplete ? `<p class="warn-text">${esc(t("اختيارات ناقصة: لا يمكن اعتماد السؤال قبل استكمالها.", "Incomplete options: the question cannot be approved until they are filled."))}</p>` : ""}<div class="admin-row-actions"><button type="button" class="outline-btn" data-edit-question="${esc(q.id)}">${esc(t("تعديل", "Edit"))}</button></div></article>`;
+}
+
+function renderQuestionRows() {
+  const root = $("adminQuestionsList");
+  if (!root) return;
+  const onlyIncomplete = Boolean($("questionFilterIncomplete")?.checked);
+  const text = String($("questionSearchInput")?.value || "")
+    .trim()
+    .toLowerCase();
+  const rows = questionRows.filter((row) => {
+    if (onlyIncomplete && !hasIncompleteOptions(row)) return false;
+    if (text && !String(row.question_text || "").toLowerCase().includes(text)) return false;
+    return true;
+  });
+  const note = $("questionsListNote");
+  if (note)
+    note.textContent = questionRowsCapped
+      ? t(
+          `يُعرض أول ${QUESTION_PAGE_SIZE} سؤال؛ ضيّق التصفية لرؤية غيرها.`,
+          `Showing the first ${QUESTION_PAGE_SIZE} questions; narrow the filters to see the rest.`,
+        )
+      : "";
+  if (!rows.length) {
+    root.innerHTML = `<p class="muted">${esc(t("لا توجد أسئلة مطابقة لهذه التصفية.", "No questions match these filters."))}</p>`;
+    return;
+  }
+  root.innerHTML = rows.map(questionRowHtml).join("");
+  root.querySelectorAll("[data-edit-question]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const row = questionRows.find((x) => String(x.id) === String(btn.dataset.editQuestion));
+      if (row) openQuestionEditor(row);
+    }),
+  );
+}
+
+export async function loadQuestionList() {
+  const root = $("adminQuestionsList");
+  if (!root) return;
+  const semesterId = state.activeAdminSemesterId;
+  if (!semesterId) {
+    root.innerHTML = `<p class="muted">${esc(t("اختر السمستر أولًا.", "Choose the semester first."))}</p>`;
+    return;
+  }
+  if (filterSemesterBuilt !== semesterId) fillQuestionFilterSelects();
+  const subjectId = $("questionFilterSubject")?.value || "";
+  const lessonId = $("questionFilterLesson")?.value || "";
+  const status = $("questionFilterStatus")?.value || "";
+  const text = String($("questionSearchInput")?.value || "").trim();
+  root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل الأسئلة...", "Loading questions..."))}</p>`;
+  let query = db
+    .from("admin_question_review")
+    .select(
+      "id,question_text,options,correct_option,explanation_excerpt,review_status,lecture_id,difficulty,source_type,created_at",
+    )
+    .eq("semester_id", semesterId)
+    .order("created_at", { ascending: false })
+    .limit(QUESTION_PAGE_SIZE);
+  if (lessonId) query = query.eq("lecture_id", lessonId);
+  else if (subjectId) {
+    const lectureIds = state.lectures
+      .filter((l) => String(l.subject_id) === String(subjectId))
+      .map((l) => l.id);
+    if (!lectureIds.length) {
+      questionRows = [];
+      questionRowsCapped = false;
+      renderQuestionRows();
+      return;
+    }
+    query = query.in("lecture_id", lectureIds);
+  }
+  if (status) query = query.eq("review_status", status);
+  if (text) query = query.ilike("question_text", `%${text.replace(/[%_]/g, " ")}%`);
+  const { data, error } = await query;
+  if (error) {
+    root.textContent = error.message;
+    return;
+  }
+  questionRows = data || [];
+  questionRowsCapped = questionRows.length === QUESTION_PAGE_SIZE;
+  renderQuestionRows();
+}
+
+let filterSemesterBuilt = null;
+
+function fillQuestionFilterSelects() {
+  filterSemesterBuilt = state.activeAdminSemesterId;
+  const semesterSelect = $("questionFilterSemester");
+  if (semesterSelect) {
+    semesterSelect.innerHTML = (state.semesters || [])
+      .map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`)
+      .join("");
+    if (state.activeAdminSemesterId) semesterSelect.value = state.activeAdminSemesterId;
+  }
+  const subjectSelect = $("questionFilterSubject");
+  if (subjectSelect) {
+    const current = subjectSelect.value;
+    subjectSelect.innerHTML =
+      `<option value="">${esc(t("الكل", "All"))}</option>` +
+      (state.subjects || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+    subjectSelect.value =
+      current && state.subjects.some((x) => String(x.id) === String(current)) ? current : "";
+  }
+  fillQuestionLessonFilter();
+}
+
+function fillQuestionLessonFilter() {
+  const lessonSelect = $("questionFilterLesson");
+  if (!lessonSelect) return;
+  const current = lessonSelect.value;
+  const subjectId = $("questionFilterSubject")?.value || "";
+  const lectures = (state.lectures || []).filter((l) => !subjectId || String(l.subject_id) === String(subjectId));
+  lessonSelect.innerHTML =
+    `<option value="">${esc(t("الكل", "All"))}</option>` +
+    lectures
+      .map(
+        (l) =>
+          `<option value="${esc(l.id)}">${esc(
+            state.subjects.find((x) => String(x.id) === String(l.subject_id))?.name || "",
+          )} · ${esc(l.title)}</option>`,
+      )
+      .join("");
+  if (current && lectures.some((l) => String(l.id) === String(current))) lessonSelect.value = current;
+}
+
+export function setupQuestionList() {
+  if (!$("adminQuestionsList")) return;
+  fillQuestionFilterSelects();
+  setupQuestionEditor();
+  $("loadQuestionsList")?.addEventListener("click", loadQuestionList);
+  $("questionFilterSemester")?.addEventListener("change", async (event) => {
+    const chosen = event.target.value;
+    if (!chosen) return;
+    state.activeAdminSemesterId = chosen;
+    localStorage.setItem("medq-admin-active-semester", chosen);
+    if ($("adminGlobalSemester")) $("adminGlobalSemester").value = chosen;
+    await loadCatalog();
+    fillAdminSubjectSelects();
+    fillQuestionFilterSelects();
+    await loadQuestionList();
+  });
+  $("questionFilterSubject")?.addEventListener("change", () => {
+    fillQuestionLessonFilter();
+    loadQuestionList();
+  });
+  $("questionFilterLesson")?.addEventListener("change", loadQuestionList);
+  $("questionFilterStatus")?.addEventListener("change", loadQuestionList);
+  $("questionFilterIncomplete")?.addEventListener("change", renderQuestionRows);
+  $("questionSearchInput")?.addEventListener("input", renderQuestionRows);
+  $("questionSearchInput")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    loadQuestionList();
+  });
+}
+
+// Keeps the admin lists in step with the language switch without reading
+// anything again: only the rows already held are re-rendered.
+export function refreshAdminLabels() {
+  if ($("pendingQuestions") && pendingRows.length) renderPendingQuestions();
+  if ($("adminQuestionsList") && questionRows.length) renderQuestionRows();
+  fillQuestionFilterSelects();
+  if (uploadedBooksRows.length) renderUploadedBooks();
+  if (coverageRows) renderCoverage();
+  if (invitationRows) renderInvitationCodes();
+  if (state.cachedAdminUsers?.length) renderAdminUsers();
+}
+
+let invitationRows = null;
+let invitationNames = new Map();
+
+function renderInvitationCodes() {
+  const root = $("invitationCodesList");
+  if (!root) return;
+  if (!invitationRows) return;
+  if (!invitationRows.length) {
+    root.innerHTML = `<p class="muted">${esc(t("لا توجد أكواد حتى الآن.", "No codes yet."))}</p>`;
+    return;
+  }
+  root.innerHTML = invitationRows
+    .map((x) => {
+      const used = Boolean(x.used_at || x.used_by);
+      const usedText = used
+        ? `${esc(t("استخدمه: ", "Used by: "))}${esc(invitationNames.get(x.used_by) || t("طالب", "Student"))}${x.used_at ? ` · ${esc(localeDate(x.used_at))}` : ""}`
+        : esc(t("لم يُستخدم بعد", "Not used yet"));
+      return `<div class="invitation-code-row"><code>${esc(x.code)}</code><button type="button" class="outline-btn" data-copy-invite="${esc(x.code)}">${esc(t("نسخ", "Copy"))}</button>${
+        used
+          ? `<span class="invite-used">${esc(t("✓ مستخدم", "✓ Used"))}</span>`
+          : `<span class="invite-available">${esc(t("متاح", "Available"))}</span>` +
+            '<button type="button" class="outline-btn danger-btn" data-delete-invite="' +
+            esc(x.id) +
+            `">${esc(t("حذف", "Delete"))}</button>`
+      }<small>${usedText}</small></div>`;
+    })
+    .join("");
+  root.querySelectorAll("[data-copy-invite]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copyInvite);
+        say("invitationAdminMessage", t("تم نسخ الكود.", "The code was copied."));
+      } catch {
+        say(
+          "invitationAdminMessage",
+          t("تعذر النسخ تلقائيًا؛ انسخ الكود يدويًا.", "Copying failed; copy the code by hand."),
+          true,
+        );
+      }
+    }),
+  );
+  root.querySelectorAll("[data-delete-invite]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm(t("هل تريد حذف كود الدعوة غير المستخدم؟", "Delete this unused invitation code?"))) return;
+      b.disabled = true;
+      const { error } = await db.rpc("admin_delete_unused_invitation_code", {
+        p_code_id: b.dataset.deleteInvite,
+      });
+      b.disabled = false;
+      if (error) {
+        say("invitationAdminMessage", error.message, true);
+        return;
+      }
+      say("invitationAdminMessage", t("تم حذف كود الدعوة غير المستخدم.", "The unused invitation code was deleted."));
+      await loadInvitationCodes();
     }),
   );
 }
@@ -806,41 +1386,9 @@ export async function loadInvitationCodes() {
   const { data: profiles } = userIds.length
     ? await db.from("profiles").select("id,full_name").in("id", userIds)
     : { data: [] };
-  const names = new Map((profiles || []).map((p) => [p.id, p.full_name]));
-  root.innerHTML = (data || []).length
-    ? (data || [])
-        .map(
-          (x) =>
-            `<div class="invitation-code-row"><code>${esc(x.code)}</code><button type="button" class="outline-btn" data-copy-invite="${esc(x.code)}">نسخ</button>${x.used_at || x.used_by ? '<span class="invite-used">✓ مستخدم</span>' : '<span class="invite-available">متاح</span>' + '<button type="button" class="outline-btn danger-btn" data-delete-invite="' + esc(x.id) + '">حذف</button>'}<small>${x.used_at || x.used_by ? `استخدمه: ${esc(names.get(x.used_by) || "طالب")}${x.used_at ? ` · ${new Date(x.used_at).toLocaleString("ar-EG")}` : ""}` : "لم يُستخدم بعد"}</small></div>`,
-        )
-        .join("")
-    : '<p class="muted">لا توجد أكواد حتى الآن.</p>';
-  root.querySelectorAll("[data-copy-invite]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(b.dataset.copyInvite);
-        say("invitationAdminMessage", "تم نسخ الكود.");
-      } catch {
-        say("invitationAdminMessage", "تعذر النسخ تلقائيًا؛ انسخ الكود يدويًا.", true);
-      }
-    }),
-  );
-  root.querySelectorAll("[data-delete-invite]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm("هل تريد حذف كود الدعوة غير المستخدم؟")) return;
-      b.disabled = true;
-      const { error } = await db.rpc("admin_delete_unused_invitation_code", {
-        p_code_id: b.dataset.deleteInvite,
-      });
-      b.disabled = false;
-      if (error) {
-        say("invitationAdminMessage", error.message, true);
-        return;
-      }
-      say("invitationAdminMessage", "تم حذف كود الدعوة غير المستخدم.");
-      await loadInvitationCodes();
-    }),
-  );
+  invitationNames = new Map((profiles || []).map((p) => [p.id, p.full_name]));
+  invitationRows = data || [];
+  renderInvitationCodes();
 }
 
 export function renderAdminUsers() {
@@ -860,13 +1408,21 @@ export function renderAdminUsers() {
         .toLowerCase()
         .includes(query),
   );
+  if (query && !filtered.length) {
+    // An empty search result says so once, instead of showing empty groups.
+    const typed = String($("usersSearch")?.value || "").trim();
+    root.innerHTML = `<p class="muted">${esc(
+      t(`لا يوجد حساب مطابق لـ «${typed}».`, `No account matches "${typed}".`),
+    )}</p>`;
+    return;
+  }
   const admins = filtered.filter((u) => u.role === "admin");
   const students = filtered.filter((u) => u.role !== "admin");
   const renderRows = (rows) =>
     rows
       .map((u) => {
         const self = u.user_id === state.currentAdminUserId;
-        return `<div class="admin-user-row"><div class="admin-user-identity"><b>${esc(u.full_name || (en ? "No name" : "بدون اسم"))}</b><small>${esc(u.email || (en ? "No email" : "لا يوجد بريد"))}</small></div><div class="admin-user-actions"><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role === "admin"}" ${u.role === "admin" && self ? `disabled title="${en ? "You cannot remove your own admin role" : "لا يمكنك إلغاء صلاحيتك بنفسك"}"` : ""}>${u.role === "admin" ? "ON · " + (en ? "Admin" : "مسؤول") : "OFF · " + (en ? "Student" : "طالب")}</button><button type="button" class="delete-user-btn" data-delete-user="${u.user_id}" ${self || u.role === "admin" ? `disabled title="${self ? (en ? "You cannot delete your current account" : "لا يمكنك حذف الحساب الذي تستخدمه") : en ? "Remove admin role before deleting this account" : "ألغِ صلاحية الأدمن أولًا قبل حذف الحساب"}"` : ""} aria-label="${en ? "Delete account" : "حذف الحساب"}" title="${en ? "Delete account" : "حذف الحساب"}"><span aria-hidden="true">&#128465;</span></button></div></div>`;
+        return `<div class="admin-user-row"><div class="admin-user-identity"><b>${esc(accountName(u))}</b><small>${esc(u.email || (en ? "No email" : "لا يوجد بريد"))}</small></div><div class="admin-user-actions"><button type="button" class="role-switch" data-user-role="${u.user_id}" data-current-role="${u.role}" aria-pressed="${u.role === "admin"}" ${u.role === "admin" && self ? `disabled title="${en ? "You cannot remove your own admin role" : "لا يمكنك إلغاء صلاحيتك بنفسك"}"` : ""}>${u.role === "admin" ? "ON · " + (en ? "Admin" : "مسؤول") : "OFF · " + (en ? "Student" : "طالب")}</button><button type="button" class="delete-user-btn" data-delete-user="${u.user_id}" ${self || u.role === "admin" ? `disabled title="${self ? (en ? "You cannot delete your current account" : "لا يمكنك حذف الحساب الذي تستخدمه") : en ? "Remove admin role before deleting this account" : "ألغِ صلاحية الأدمن أولًا قبل حذف الحساب"}"` : ""} aria-label="${en ? "Delete account" : "حذف الحساب"}" title="${en ? "Delete account" : "حذف الحساب"}"><span aria-hidden="true">&#128465;</span></button></div></div>`;
       })
       .join("");
   const renderGroup = (title, rows, kind = "semester", groupKey = "") => {
@@ -913,12 +1469,16 @@ export function renderAdminUsers() {
         result = await db.functions.invoke("clever-handler", { body: { user_id: userId } });
       } catch (e) {
         btn.disabled = false;
-        say("usersMessage", e.message || "تعذر الاتصال بخدمة حذف الحساب.", true);
+        say(
+          "usersMessage",
+          e.message || t("تعذر الاتصال بخدمة حذف الحساب.", "Could not reach the account-deletion service."),
+          true,
+        );
         return;
       }
       btn.disabled = false;
       if (result.error) {
-        let message = result.error.message || "تعذر حذف الحساب.";
+        let message = result.error.message || t("تعذر حذف الحساب.", "The account could not be deleted.");
         try {
           const body = await result.error.context?.json();
           if (body?.error) message = body.error;
@@ -974,7 +1534,7 @@ export function renderAdminUsers() {
 export async function loadAdminUsers() {
   const root = $("adminUsersList");
   if (!root) return;
-  root.innerHTML = '<p class="muted">جارٍ تحميل المستخدمين...</p>';
+  root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل المستخدمين...", "Loading users..."))}</p>`;
   const [
     { data, error },
     {
@@ -995,7 +1555,7 @@ export async function setupInvitationAdmin() {
   $("generateInvitationCodes").addEventListener("click", async () => {
     const count = Number($("invitationCodeCount").value);
     if (!Number.isInteger(count) || count < 1 || count > 1000) {
-      say("invitationAdminMessage", "اكتب عددًا صحيحًا من 1 إلى 1000.", true);
+      say("invitationAdminMessage", t("اكتب عددًا صحيحًا من 1 إلى 1000.", "Type a whole number from 1 to 1000."), true);
       return;
     }
     $("generateInvitationCodes").disabled = true;
@@ -1005,16 +1565,21 @@ export async function setupInvitationAdmin() {
       say("invitationAdminMessage", error.message, true);
       return;
     }
-    say("invitationAdminMessage", `تم إنشاء ${(data || []).length} كود بنجاح.`);
+    say(
+      "invitationAdminMessage",
+      t(`تم إنشاء ${(data || []).length} كود بنجاح.`, `${(data || []).length} code(s) were created.`),
+    );
     $("invitationCodesWrap").hidden = false;
-    $("toggleInvitationCodes").textContent = "إخفاء الأكواد ▴";
+    $("toggleInvitationCodes").textContent = t("إخفاء الأكواد ▴", "Hide codes ▴");
     $("toggleInvitationCodes").setAttribute("aria-expanded", "true");
     await loadInvitationCodes();
   });
   $("toggleInvitationCodes").addEventListener("click", async () => {
     const wrap = $("invitationCodesWrap");
     wrap.hidden = !wrap.hidden;
-    $("toggleInvitationCodes").textContent = wrap.hidden ? "إظهار الأكواد ▾" : "إخفاء الأكواد ▴";
+    $("toggleInvitationCodes").textContent = wrap.hidden
+      ? t("إظهار الأكواد ▾", "Show codes ▾")
+      : t("إخفاء الأكواد ▴", "Hide codes ▴");
     $("toggleInvitationCodes").setAttribute("aria-expanded", String(!wrap.hidden));
     if (!wrap.hidden) await loadInvitationCodes();
   });
@@ -1023,7 +1588,10 @@ export async function setupInvitationAdmin() {
     const button = $("deleteUnusedInvitationCodes");
     if (
       !confirm(
-        "سيتم حذف جميع أكواد الدعوة التي لم يستخدمها أي طالب فقط. الأكواد المستخدمة وحسابات الطلاب لن تتأثر. هل تريد المتابعة؟",
+        t(
+          "سيتم حذف جميع أكواد الدعوة التي لم يستخدمها أي طالب فقط. الأكواد المستخدمة وحسابات الطلاب لن تتأثر. هل تريد المتابعة؟",
+          "Only invitation codes no student has used are deleted. Used codes and student accounts are untouched. Continue?",
+        ),
       )
     )
       return;
@@ -1035,7 +1603,13 @@ export async function setupInvitationAdmin() {
       return;
     }
     const deleted = Number(data) || 0;
-    say("invitationAdminMessage", `تم حذف ${deleted} كود غير مستخدم. الأكواد المستخدمة لم يتم المساس بها.`);
+    say(
+      "invitationAdminMessage",
+      t(
+        `تم حذف ${deleted} كود غير مستخدم. الأكواد المستخدمة لم يتم المساس بها.`,
+        `${deleted} unused code(s) were deleted. Used codes were left untouched.`,
+      ),
+    );
     await loadInvitationCodes();
   });
 }

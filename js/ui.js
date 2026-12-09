@@ -128,7 +128,8 @@ const translations = {
     previousYearsTitle: "أسئلة السنوات السابقة",
     profileTitle: "الملف الشخصي",
     practiceEyebrow: "تدرّب بعد كل درس",
-    practiceDesc: "اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة الصحيحة والشرح بعد اختيارك.",
+    practiceDesc:
+      "اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة الصحيحة بعد اختيارك.",
     showAllQuestions: "عرض جميع الأسئلة",
     redoLesson: "↻ حل مرة أخرى",
     pastEyebrow: "أسئلة امتحانات سابقة",
@@ -186,6 +187,115 @@ const translations = {
     kindSubject: "مادة",
     kindLesson: "درس",
     kindQuestion: "سؤال",
+    // Admin area, the questions list and the question editor.
+    adminBadge: "إدارة",
+    adminOnlyBadge: "للمسؤول فقط",
+    adminEyebrow: "الإدارة",
+    registeredAccounts: "الحسابات المسجلة",
+    registeredAccountsSub: "طلاب ومسؤولون",
+    approvedQuestionsSub: "أسئلة معتمدة",
+    pdfDocumentsSub: "ملفات PDF",
+    semesterShort: "السمستر",
+    invitationPanelTitle: "إدارة أكواد الانضمام",
+    invitationPanelSub: "كل كود يسمح بإنشاء حساب طالب واحد فقط.",
+    showCodes: "إظهار الأكواد ▾",
+    hideCodes: "إخفاء الأكواد ▴",
+    invitationCountLabel: "عدد الأكواد المطلوب إنشاؤها",
+    invitationCountPlaceholder: "مثال: 50",
+    generateCodes: "إنشاء الأكواد",
+    codesListTitle: "قائمة الأكواد",
+    deleteUnusedCodes: "حذف الأكواد الغير مستخدمة",
+    refreshBtn: "تحديث",
+    codesEmptyHint: "اضغط تحديث لعرض الأكواد.",
+    copyBtn: "نسخ",
+    usedBadge: "✓ مستخدم",
+    availableBadge: "متاح",
+    usedBy: "استخدمه: ",
+    notUsedYet: "لم يُستخدم بعد",
+    noCodesYet: "لا توجد أكواد حتى الآن.",
+    studentFallback: "طالب",
+    catalogPanelTitle: "إدارة السمسترات والمواد والدروس",
+    subjectNameLabel: "اسم المادة",
+    subjectDescriptionLabel: "وصف المادة",
+    addSubjectBtn: "إضافة المادة",
+    currentSubjectLabel: "المادة الحالية",
+    lessonNameLabel: "اسم الدرس",
+    assignSubjectSemesterBtn: "إسناد المادة للسمستر المحدد",
+    addLessonBtn: "إضافة الدرس",
+    studentAccountsPanelTitle: "إدارة حسابات الطلاب والسمستر",
+    studentLabel: "الطالب",
+    chooseStudentPlaceholder: "اختر الطالب",
+    newSemesterLabel: "السمستر الجديد",
+    saveStudentSemesterBtn: "حفظ سمستر الطالب",
+    uploadPanelTitle: "رفع ملف أسئلة جاهز",
+    lessonForFileLabel: "الدرس (مطلوب لملف درس)",
+    fileScopeLabel: "نطاق الملف",
+    scopeWholeBook: "كتاب كامل",
+    scopeSingleLesson: "درس واحد",
+    questionTypeLabel: "نوع الأسئلة",
+    typePractice: "أسئلة تدريب",
+    typePast: "سنوات سابقة",
+    publishModeLabel: "طريقة نشر الأسئلة",
+    publishReview: "انتظار مراجعة الأدمن",
+    publishAuto: "نشر الأسئلة المكتملة بدون مراجعة",
+    pdfFileLabel: "ملف PDF",
+    uploadPdfBtn: "رفع PDF ومعالجة الأسئلة",
+    uploadPanelNote:
+      "ارفع ملف PDF يحتوي على أسئلة MCQ جاهزة واختياراتها ومفتاح الإجابات (يمكن أن يكون مفتاح الإجابات في نهاية الملف). سيتم استخراج الأسئلة الموجودة فقط دون توليد أسئلة جديدة. الملفات النصية PDF فقط حاليًا، والحد الأقصى 20MB. اختر هل تنتظر الأسئلة مراجعة الأدمن أم يُنشر تلقائيًا السؤال المكتمل الذي يحتوي على السؤال والاختيارات والإجابة الصحيحة.",
+    uploadedBooksTitle: "الكتب المحملة",
+    uploadedBooksSub: "عرض الملفات المرفوعة وإدارة حذفها",
+    uploadedFilesTitle: "الملفات المرفوعة",
+    uploadedFilesSub: "اختر عند حذف كل كتاب هل تحتفظ بالأسئلة المستخرجة أم تحذفها معه.",
+    refreshListBtn: "تحديث القائمة",
+    deleteAllBtn: "حذف الكل",
+    manualQuestionTitle: "إنشاء سؤال يدوي",
+    manualQuestionSub: "إضافة سؤال جديد إلى قائمة المراجعة",
+    manualQuestionHeading: "إضافة سؤال يدويًا إلى قائمة المراجعة",
+    lessonLabel: "الدرس",
+    questionTypeShort: "نوع السؤال",
+    practiceShort: "تدريب",
+    pastShort: "سنوات سابقة",
+    questionTextLabel: "نص السؤال",
+    correctAnswerLabel: "الإجابة الصحيحة",
+    sourceBookLabel: "الكتاب المصدر",
+    noBookOption: "بدون كتاب مرتبط",
+    sourcePageLabel: "رقم صفحة الكتاب",
+    explanationLabel: "الشرح (بالإنجليزية)",
+    saveQuestionForReviewBtn: "حفظ السؤال للمراجعة",
+    coverageTitle: "تغطية بنك الأسئلة",
+    coverageSub: "عدد الأسئلة المعتمدة والمعلقة في كل درس.",
+    showCoverageBtn: "عرض تغطية الدروس",
+    coveragePublished: "منشور",
+    coveragePending: "معلق",
+    contentToolsNote: "تظهر طلبات مراجعة الأسئلة في مركز المراجعة بعد استيرادها.",
+    loadPendingBtn: "تحميل الأسئلة المعلقة",
+    showReportsBtn: "عرض بلاغات الطلاب",
+    questionListTitle: "قائمة الأسئلة",
+    questionListSub: "تصفية الأسئلة وعرض الاختيارات والإجابة وتعديلها",
+    filterStatus: "الحالة",
+    statusAll: "كل الحالات",
+    statusPending: "بانتظار المراجعة",
+    statusApproved: "معتمد",
+    statusRejected: "مرفوض",
+    filterIncompleteOnly: "الاختيارات الناقصة فقط",
+    searchQuestionLabel: "بحث في نص السؤال",
+    searchQuestionPlaceholder: "اكتب كلمة من نص السؤال ثم Enter",
+    showQuestionsBtn: "عرض الأسئلة",
+    allOption: "الكل",
+    questionsLoading: "جارٍ تحميل الأسئلة...",
+    questionsEmpty: "لا توجد أسئلة مطابقة لهذه التصفية.",
+    questionsEmptyHint:
+      "اختر السمستر ثم اضغط عرض الأسئلة لتحميل أول صفحة من الأسئلة.",
+    uploadedBooksLoading: "جارٍ تحميل الملفات...",
+    noAnswerYet: "لا توجد إجابة محفوظة بعد",
+    incompleteOptionsWarn: "اختيارات ناقصة: لا يمكن اعتماد السؤال قبل استكمالها.",
+    editQuestionBtn: "تعديل",
+    editQuestionTitle: "تعديل السؤال",
+    closeBtn: "إغلاق",
+    cancelBtn: "إلغاء",
+    saveQuestionBtn: "حفظ التعديلات",
+    chooseSubjectPlaceholder: "اختر المادة",
+    chooseLessonPlaceholder: "اختر الدرس",
   },
   en: {
     student: "Student",
@@ -311,7 +421,8 @@ const translations = {
     previousYearsTitle: "Past-year questions",
     profileTitle: "Profile",
     practiceEyebrow: "STUDY AFTER EACH LESSON",
-    practiceDesc: "Choose the subject and the lesson, then answer. The correct answer and the explanation appear after you choose.",
+    practiceDesc:
+      "Choose the subject and the lesson, then answer. The correct answer appears after you choose.",
     showAllQuestions: "Show all questions",
     redoLesson: "↻ Solve again",
     pastEyebrow: "PAST EXAM QUESTIONS",
@@ -369,8 +480,118 @@ const translations = {
     kindSubject: "Subject",
     kindLesson: "Lesson",
     kindQuestion: "Question",
+    // Admin area, the questions list and the question editor.
+    adminBadge: "ADMIN",
+    adminOnlyBadge: "ADMIN ONLY",
+    adminEyebrow: "ADMINISTRATION",
+    registeredAccounts: "Registered accounts",
+    registeredAccountsSub: "Students and administrators",
+    approvedQuestionsSub: "Approved questions",
+    pdfDocumentsSub: "PDF documents",
+    semesterShort: "Semester",
+    invitationPanelTitle: "Invitation codes",
+    invitationPanelSub: "Each code creates one student account only.",
+    showCodes: "Show codes ▾",
+    hideCodes: "Hide codes ▴",
+    invitationCountLabel: "How many codes to create",
+    invitationCountPlaceholder: "e.g. 50",
+    generateCodes: "Create codes",
+    codesListTitle: "Codes",
+    deleteUnusedCodes: "Delete unused codes",
+    refreshBtn: "Refresh",
+    codesEmptyHint: "Press Refresh to show the codes.",
+    copyBtn: "Copy",
+    usedBadge: "✓ Used",
+    availableBadge: "Available",
+    usedBy: "Used by: ",
+    notUsedYet: "Not used yet",
+    noCodesYet: "No codes yet.",
+    studentFallback: "Student",
+    catalogPanelTitle: "Semesters, subjects and lessons",
+    subjectNameLabel: "Subject name",
+    subjectDescriptionLabel: "Subject description",
+    addSubjectBtn: "Add subject",
+    currentSubjectLabel: "Current subject",
+    lessonNameLabel: "Lesson name",
+    assignSubjectSemesterBtn: "Assign the subject to the selected semester",
+    addLessonBtn: "Add lesson",
+    studentAccountsPanelTitle: "Student accounts and semester",
+    studentLabel: "Student",
+    chooseStudentPlaceholder: "Choose a student",
+    newSemesterLabel: "New semester",
+    saveStudentSemesterBtn: "Save student semester",
+    uploadPanelTitle: "Upload a ready question file",
+    lessonForFileLabel: "Lesson (required for a single lesson file)",
+    fileScopeLabel: "File scope",
+    scopeWholeBook: "Whole book",
+    scopeSingleLesson: "Single lesson",
+    questionTypeLabel: "Question type",
+    typePractice: "Practice questions",
+    typePast: "Past-year questions",
+    publishModeLabel: "Publishing mode",
+    publishReview: "Wait for admin review",
+    publishAuto: "Publish complete questions without review",
+    pdfFileLabel: "PDF file",
+    uploadPdfBtn: "Upload the PDF and extract questions",
+    uploadPanelNote:
+      "Upload a PDF with ready MCQs, their options and an answer key (the key can sit at the end of the file). Only the questions already in the file are extracted; none are generated. Text PDFs only for now, 20MB maximum. Choose whether questions wait for admin review or a complete question (question, four options and the correct answer) is published automatically.",
+    uploadedBooksTitle: "Uploaded books",
+    uploadedBooksSub: "Review uploaded files and delete them",
+    uploadedFilesTitle: "Uploaded files",
+    uploadedFilesSub: "When you delete a book, choose whether its extracted questions are kept or deleted with it.",
+    refreshListBtn: "Refresh list",
+    deleteAllBtn: "Delete all",
+    manualQuestionTitle: "Create a question manually",
+    manualQuestionSub: "Add a new question to the review queue",
+    manualQuestionHeading: "Add a question to the review queue",
+    lessonLabel: "Lesson",
+    questionTypeShort: "Question type",
+    practiceShort: "Practice",
+    pastShort: "Past years",
+    questionTextLabel: "Question text",
+    correctAnswerLabel: "Correct answer",
+    sourceBookLabel: "Source book",
+    noBookOption: "No linked book",
+    sourcePageLabel: "Book page number",
+    explanationLabel: "Explanation (in English)",
+    saveQuestionForReviewBtn: "Save the question for review",
+    coverageTitle: "Question-bank coverage",
+    coverageSub: "Approved and pending questions in each lesson.",
+    showCoverageBtn: "Show lesson coverage",
+    coveragePublished: "Published",
+    coveragePending: "Pending",
+    contentToolsNote: "Question review requests appear in the review centre after import.",
+    loadPendingBtn: "Load pending questions",
+    showReportsBtn: "Show student reports",
+    questionListTitle: "Question list",
+    questionListSub: "Filter questions, see their options and answer, and edit them",
+    filterStatus: "Status",
+    statusAll: "All statuses",
+    statusPending: "Pending",
+    statusApproved: "Approved",
+    statusRejected: "Rejected",
+    filterIncompleteOnly: "Incomplete options only",
+    searchQuestionLabel: "Search the question text",
+    searchQuestionPlaceholder: "Type a word from the question, then Enter",
+    showQuestionsBtn: "Show questions",
+    allOption: "All",
+    questionsLoading: "Loading questions...",
+    questionsEmpty: "No questions match these filters.",
+    questionsEmptyHint:
+      "Pick the semester, then press Show questions to load the first page.",
+    uploadedBooksLoading: "Loading files...",
+    noAnswerYet: "No correct answer saved yet",
+    incompleteOptionsWarn: "Incomplete options: the question cannot be approved until they are filled.",
+    editQuestionBtn: "Edit",
+    editQuestionTitle: "Edit question",
+    closeBtn: "Close",
+    cancelBtn: "Cancel",
+    saveQuestionBtn: "Save changes",
+    chooseSubjectPlaceholder: "Choose a subject",
+    chooseLessonPlaceholder: "Choose a lesson",
   },
 };
+
 
 const pageTitles = {
   dashboard: "dashboard",
@@ -386,13 +607,59 @@ const pageTitles = {
   users: "users",
 };
 
+// The breadcrumb follows the page the admin is on, so switching language no
+// longer sends it back to the dashboard.
+let currentTitleKey = "dashboard";
+
+function applyPageTitle(lang) {
+  const title = $("pageTitle");
+  if (!title) return;
+  title.textContent = translations[lang]?.[currentTitleKey] || translations.ar[currentTitleKey] || "";
+}
+
+// The placeholder row of a picker is written by the catalog code in Arabic, so
+// it is corrected here after every catalog refill and every language switch.
+const SELECT_PLACEHOLDERS = {
+  practiceSubject: "chooseSubjectPlaceholder",
+  practiceLecture: "chooseLessonPlaceholder",
+  pastSubject: "chooseSubjectPlaceholder",
+  pastLecture: "chooseLessonPlaceholder",
+  adminSubjectSelect: "chooseSubjectPlaceholder",
+  bookSubject: "chooseSubjectPlaceholder",
+  bookLesson: "chooseLessonPlaceholder",
+  manualQuestionLesson: "chooseLessonPlaceholder",
+  manualBookSelect: "noBookOption",
+  adminStudentSelect: "chooseStudentPlaceholder",
+};
+
+export function syncSelectPlaceholders() {
+  const lang = document.documentElement.lang === "en" ? "en" : "ar";
+  Object.entries(SELECT_PLACEHOLDERS).forEach(([id, key]) => {
+    const select = $(id);
+    const first = select?.options?.[0];
+    if (!first || first.value !== "") return;
+    const want = translations[lang]?.[key] || translations.ar[key] || "";
+    if (want && first.textContent !== want) first.textContent = want;
+  });
+}
+
+function watchSelectPlaceholders() {
+  if (!("MutationObserver" in window)) return;
+  const observer = new MutationObserver(() => syncSelectPlaceholders());
+  Object.keys(SELECT_PLACEHOLDERS).forEach((id) => {
+    const select = $(id);
+    if (select) observer.observe(select, { childList: true });
+  });
+}
+
 export function setLanguage(lang) {
   const html = document.documentElement;
   html.lang = lang;
   html.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach((el) => {
-    // The sidebar name is the student's own name, never a translated label.
-    if (el.id === "profileName") return;
+    // The sidebar name is the student's own name, never a translated label, and
+    // the breadcrumb keeps the page the admin is already on.
+    if (el.id === "profileName" || el.id === "pageTitle") return;
     const key = el.dataset.i18n;
     if (translations[lang][key]) el.textContent = translations[lang][key];
   });
@@ -406,7 +673,12 @@ export function setLanguage(lang) {
   if (logout) logout.textContent = translations[lang].logout;
   const notifications = $("notificationsButton");
   if (notifications) notifications.setAttribute("aria-label", translations[lang].notifications);
+  applyPageTitle(lang);
+  syncSelectPlaceholders();
   localStorage.setItem("medq-language", lang);
+  // Dynamic lists (practice cards, the exam runner, the admin panels) re-render
+  // their own labels from what they already hold; nothing is fetched again.
+  document.dispatchEvent(new CustomEvent("medq:language", { detail: { lang } }));
 }
 
 // Single navigation entry point: shows one page, keeps the sidebar in sync and
@@ -431,8 +703,10 @@ export function showPage(name, options = {}) {
     const title = $("pageTitle");
     const lang = document.documentElement.lang;
     const key = pageTitles[name];
+    if (key) currentTitleKey = key;
     if (title && key) title.textContent = translations[lang]?.[key] || translations.ar[key] || name;
   }
+  syncSelectPlaceholders();
   closeSidebar();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -533,6 +807,7 @@ export function initShell() {
 
   initGlobalSearch();
   initNotifications();
+  watchSelectPlaceholders();
 }
 
 // Registers the service worker so the site installs as an app and keeps the
