@@ -140,7 +140,9 @@ export async function loadStatsImplementation() {
   [
     ["dashboardAttempts", d.total_attempts || 0],
     ["dashboardAccuracy", `${d.accuracy || 0}%`],
-    ["dashboardMistakes", d.incorrect_answers || 0],
+    // The dashboard number has to be the list the student can actually open,
+    // so it follows the wrong-answer rows when they are already loaded.
+    ["dashboardMistakes", Array.isArray(state.wrongRowsCache) ? state.wrongRowsCache.length : d.incorrect_answers || 0],
     ["dashboardSubjects", state.subjects.length],
     ["progressAttempts", d.total_attempts || 0],
     ["progressCorrect", d.correct_answers || 0],
@@ -164,10 +166,51 @@ export async function loadStatsImplementation() {
               `<div class="performance-row"><b>${esc(row.subject)}</b><div class="track"><i style="width:${Math.max(0, Math.min(100, Number(row.accuracy) || 0))}%"></i></div><strong>${esc(row.accuracy)}%</strong></div>`,
           )
           .join("")
-      : '<p class="muted">لا توجد محاولات مسجلة حتى الآن.</p>';
+      : `<p class="muted">${esc(t("لا توجد محاولات مسجلة حتى الآن.", "No recorded attempts yet."))}</p>`;
   };
   renderRows("progressSubjectRows");
   renderRows("dashboardSubjectProgress");
+  lastStatsRows = rows;
+  renderContinueLearning(rows);
+}
+
+let lastStatsRows = [];
+
+document.addEventListener("medq:language", () => {
+  renderContinueLearning(lastStatsRows);
+});
+
+// "Continue learning" was a fixed empty state even with subjects on the
+// account; it now lists the subjects the student actually has.
+function renderContinueLearning(rows) {
+  const root = $("continueLearningBody");
+  if (!root) return;
+  const subjects = state.subjects || [];
+  if (!subjects.length) {
+    root.innerHTML = `<div class="empty-state"><p>${esc(t("ابدأ الدراسة بعد إضافة المواد والدروس إلى سمسترك.", "Start studying once subjects and lessons are added to your semester."))}</p></div>`;
+    return;
+  }
+  const byName = new Map((rows || []).map((row) => [String(row.subject), row]));
+  root.innerHTML = subjects
+    .slice(0, 4)
+    .map((sub) => {
+      const row = byName.get(String(sub.name));
+      const percent = Math.max(0, Math.min(100, Number(row?.accuracy) || 0));
+      const label = row ? `${Math.round(percent)}%` : t("لم تبدأ بعد", "Not started");
+      return `<div class="performance-row"><b>${esc(sub.name)}</b><div class="track"><i style="width:${percent}%"></i></div><strong>${esc(label)}</strong><button type="button" class="text-btn" data-continue-subject="${esc(sub.id)}">${esc(t("تابع", "Continue"))}</button></div>`;
+    })
+    .join("");
+  root.querySelectorAll("[data-continue-subject]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const { showPage } = await import("./ui.js");
+      const select = $("practiceSubject");
+      if (select) {
+        select.value = String(button.dataset.continueSubject);
+        select.dispatchEvent(new Event("change"));
+      }
+      showPage("practice");
+    }),
+  );
 }
 
 export async function loadStats() {

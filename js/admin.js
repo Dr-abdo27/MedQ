@@ -749,7 +749,9 @@ export async function loadAdminStats() {
     db.from("books").select("id", { count: "exact", head: true }),
   ]);
   const accountIds = new Set((requests[0].data || []).map((row) => row.user_id));
-  const reviewablePending = (requests[2].data || []).filter((row) => !hasIncompleteOptions(row)).length;
+  const reviewablePending = (requests[2].data || []).filter(
+    (row) => !hasIncompleteOptions(row) && Boolean(keyLetter(row.correct_option)),
+  ).length;
   const values = [
     requests[0].data ? accountIds.size : "—",
     requests[1].count ?? "—",
@@ -870,10 +872,10 @@ export async function loadPendingQuestions() {
     root.textContent = error.message;
     return;
   }
-  // A question with an empty option is never put in front of the reviewer: it
-  // stays pending in the database and is reached through the "incomplete
-  // options" filter of the question list instead.
-  pendingRows = (data || []).filter((row) => !hasIncompleteOptions(row));
+  // Only a question that can actually be approved reaches the reviewer: one
+  // with an empty option, or with no answer letter in the key, stays pending in
+  // the database and is reached through the filters of the question list.
+  pendingRows = (data || []).filter((row) => !hasIncompleteOptions(row) && Boolean(keyLetter(row.correct_option)));
   renderPendingQuestions();
 }
 
@@ -1151,11 +1153,13 @@ function renderQuestionRows() {
   const root = $("adminQuestionsList");
   if (!root) return;
   const onlyIncomplete = Boolean($("questionFilterIncomplete")?.checked);
+  const onlyNoAnswer = Boolean($("questionFilterNoAnswer")?.checked);
   const text = String($("questionSearchInput")?.value || "")
     .trim()
     .toLowerCase();
   const rows = questionRows.filter((row) => {
     if (onlyIncomplete && !hasIncompleteOptions(row)) return false;
+    if (onlyNoAnswer && keyLetter(row.correct_option)) return false;
     if (text && !String(row.question_text || "").toLowerCase().includes(text)) return false;
     return true;
   });
@@ -1292,6 +1296,7 @@ export function setupQuestionList() {
   $("questionFilterLesson")?.addEventListener("change", loadQuestionList);
   $("questionFilterStatus")?.addEventListener("change", loadQuestionList);
   $("questionFilterIncomplete")?.addEventListener("change", renderQuestionRows);
+  $("questionFilterNoAnswer")?.addEventListener("change", renderQuestionRows);
   $("questionSearchInput")?.addEventListener("input", renderQuestionRows);
   $("questionSearchInput")?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;

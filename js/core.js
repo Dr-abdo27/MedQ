@@ -85,15 +85,18 @@ const WHOLE_WORDS = new Set(
 
 export function repairLigatures(value) {
   let text = String(value ?? "");
-  if (!text || text.length < 6) return text;
+  if (!text || text.length < 4) return text;
   for (let pass = 0; pass < 3; pass++) {
     const parts = text.split(/(\s+)/);
     let changed = false;
-    for (let i = 2; i < parts.length - 1; i += 2) {
+    // The loop starts at 0 so a text that opens with the fragment ("fl exion")
+    // is joined too; only the pieces after the first one need a word in front.
+    for (let i = 0; i < parts.length - 1; i += 2) {
       const piece = parts[i];
       if (!LIGATURE_PIECES.has(String(piece).toLowerCase())) continue;
       const nextWord = parts[i + 2];
-      if (parts[i - 1] !== " " || parts[i + 1] !== " " || !nextWord) continue;
+      if (parts[i + 1] !== " " || !nextWord) continue;
+      if (i > 0 && parts[i - 1] !== " ") continue;
       if (!/^[A-Za-z]/.test(nextWord)) continue;
       const prevWord = parts[i - 2] || "";
       const canJoinBack =

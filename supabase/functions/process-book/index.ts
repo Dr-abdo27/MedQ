@@ -325,7 +325,11 @@ const OPTION_ORDER = ['A', 'B', 'C', 'D'];
 function usableOptionText(text: string): string {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   if (!value) return '';
-  if (letterCount(value) < 2 && !/^[A-Za-z]$/.test(value)) return '';
+  // Short answers are legitimate options ("C1", "T1", "A"), so only a value
+  // with no letter at all, or with stray symbols, is rejected as junk.
+  const compact = /^[A-Za-z0-9][A-Za-z0-9\s.,;:'"()\/%+\-]*$/;
+  if (letterCount(value) < 1) return '';
+  if (letterCount(value) < 2 && !compact.test(value)) return '';
   if (readableRatio(value) < 0.72) return '';
   if (/\|{2,}/.test(value) || /[®©]/.test(value)) return '';
   return value;

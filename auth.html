@@ -13,11 +13,11 @@
     <main class="auth-shell">
       <section class="auth-brand">
         <div class="brand-mark">M</div>
-        <div><b>MedQ</b><span>Medical Learning Platform</span></div>
+        <div><b>MedQ</b><span id="authBrandSub">Medical Learning Platform</span></div>
       </section>
       <section class="auth-card">
         <div class="auth-heading">
-          <p>MEDICAL LEARNING</p>
+          <p id="authEyebrow">MEDICAL LEARNING</p>
           <h1 id="authTitle">مرحبًا بعودتك</h1>
           <span id="authSubtitle">سجّل الدخول لمتابعة تقدمك الدراسي.</span>
         </div>
@@ -35,13 +35,16 @@
         </div>
         <form id="authForm">
           <label id="nameWrap" hidden
-            >الاسم الكامل<input id="fullName" type="text" autocomplete="name" placeholder="اكتب اسمك"
+            ><span id="nameLabel">الاسم الكامل</span
+            ><input id="fullName" type="text" autocomplete="name" placeholder="اكتب اسمك"
           /></label>
           <label id="inviteWrap" hidden
-            >كود الانضمام<input id="inviteCode" type="text" autocomplete="off" placeholder="أدخل كود الدعوة"
+            ><span id="inviteLabel">كود الانضمام</span
+            ><input id="inviteCode" type="text" autocomplete="off" placeholder="أدخل كود الدعوة"
           /></label>
           <label id="semesterWrap" hidden
-            >السمستر الدراسي<select id="semesterId">
+            ><span id="semesterLabel">السمستر الدراسي</span
+            ><select id="semesterId">
               <option value="">اختر السمستر</option>
               <option value="1">Semester 1</option>
               <option value="2">Semester 2</option>
@@ -56,7 +59,8 @@
             </select></label
           >
           <label
-            >البريد الإلكتروني<input
+            ><span id="emailLabel">البريد الإلكتروني</span
+            ><input
               id="email"
               type="email"
               required
@@ -64,7 +68,8 @@
               placeholder="name@example.com"
           /></label>
           <label
-            >كلمة المرور<input
+            ><span id="passwordLabel">كلمة المرور</span
+            ><input
               id="password"
               type="password"
               required
@@ -75,9 +80,11 @@
           <button class="submit" id="submitButton" type="submit">تسجيل الدخول</button>
           <p class="message" id="authMessage" role="status"></p>
         </form>
-        <div class="auth-foot">حسابك مرتبط بسمستر واحد. استعادة كلمة المرور متاحة عبر البريد الإلكتروني.</div>
+        <div class="auth-foot" id="authFoot">
+          حسابك مرتبط بسمستر واحد. استعادة كلمة المرور متاحة عبر البريد الإلكتروني.
+        </div>
       </section>
-      <p class="back-link"><a href="index.html">العودة إلى معاينة الموقع</a></p>
+      <p class="back-link"><a href="index.html" id="authBackLink">العودة إلى معاينة الموقع</a></p>
     </main>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="js/auth-page.js"></script>

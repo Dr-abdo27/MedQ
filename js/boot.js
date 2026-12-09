@@ -1,7 +1,7 @@
 // Entry point: starts the page shell, the sign-in gate and every screen handler.
 
 import { db } from "./config.js";
-import { $, esc, say, state } from "./core.js";
+import { $, esc, say, state, t } from "./core.js";
 import { initShell, refreshNotifications } from "./ui.js";
 import { initAuthGate } from "./auth-gate.js";
 import { fillAdminSubjectSelects, loadCatalog } from "./catalog.js";
@@ -121,7 +121,14 @@ function start() {
 
   $("loadPast")?.addEventListener("click", () => {
     if (!$("pastLecture").value) {
-      say("pastQuestions", "لا توجد أسئلة سنوات سابقة مضافة لهذه المادة بعد.", true);
+      say(
+        "pastQuestions",
+        t(
+          "لا توجد أسئلة سنوات سابقة مضافة لهذه المادة بعد.",
+          "No past-year questions have been added for this subject yet.",
+        ),
+        true,
+      );
 
       return;
     }

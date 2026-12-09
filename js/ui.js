@@ -278,6 +278,15 @@ const translations = {
     statusApproved: "معتمد",
     statusRejected: "مرفوض",
     filterIncompleteOnly: "الاختيارات الناقصة فقط",
+    filterNoAnswerOnly: "بدون إجابة فقط",
+    attemptsSub: "محاولات مسجلة فعليًا",
+    accuracySub: "من سجل إجاباتك",
+    last7Days: "آخر 7 أيام",
+    weeklyEmpty: "سيظهر النشاط الأسبوعي بعد تسجيل محاولاتك الفعلية.",
+    continueEmpty: "ابدأ الدراسة بعد إضافة المواد والدروس إلى سمسترك.",
+    continueBtn: "تابع",
+    allSubjectsSub: "في كل المواد",
+    wrongAnswersSub: "إجابات خاطئة",
     searchQuestionLabel: "بحث في نص السؤال",
     searchQuestionPlaceholder: "اكتب كلمة من نص السؤال ثم Enter",
     showQuestionsBtn: "عرض الأسئلة",
@@ -296,6 +305,7 @@ const translations = {
     saveQuestionBtn: "حفظ التعديلات",
     chooseSubjectPlaceholder: "اختر المادة",
     chooseLessonPlaceholder: "اختر الدرس",
+    chooseSemesterPlaceholder: "اختر السمستر",
   },
   en: {
     student: "Student",
@@ -571,6 +581,15 @@ const translations = {
     statusApproved: "Approved",
     statusRejected: "Rejected",
     filterIncompleteOnly: "Incomplete options only",
+    filterNoAnswerOnly: "No answer yet only",
+    attemptsSub: "Recorded attempts",
+    accuracySub: "From your answer history",
+    last7Days: "Last 7 days",
+    weeklyEmpty: "Weekly activity appears once you record real attempts.",
+    continueEmpty: "Start studying once subjects and lessons are added to your semester.",
+    continueBtn: "Continue",
+    allSubjectsSub: "Across all subjects",
+    wrongAnswersSub: "Incorrect answers",
     searchQuestionLabel: "Search the question text",
     searchQuestionPlaceholder: "Type a word from the question, then Enter",
     showQuestionsBtn: "Show questions",
@@ -589,6 +608,7 @@ const translations = {
     saveQuestionBtn: "Save changes",
     chooseSubjectPlaceholder: "Choose a subject",
     chooseLessonPlaceholder: "Choose a lesson",
+    chooseSemesterPlaceholder: "Choose a semester",
   },
 };
 
@@ -620,6 +640,9 @@ function applyPageTitle(lang) {
 // The placeholder row of a picker is written by the catalog code in Arabic, so
 // it is corrected here after every catalog refill and every language switch.
 const SELECT_PLACEHOLDERS = {
+  adminSemester: "chooseSemesterPlaceholder",
+  adminStudentSemester: "chooseSemesterPlaceholder",
+  bookSemester: "chooseSemesterPlaceholder",
   practiceSubject: "chooseSubjectPlaceholder",
   practiceLecture: "chooseLessonPlaceholder",
   pastSubject: "chooseSubjectPlaceholder",
@@ -675,6 +698,16 @@ export function setLanguage(lang) {
   if (notifications) notifications.setAttribute("aria-label", translations[lang].notifications);
   applyPageTitle(lang);
   syncSelectPlaceholders();
+  const findPrev = $("pageFindPrev");
+  const findNext = $("pageFindNext");
+  if (findPrev) {
+    findPrev.title = t("السابق", "Previous");
+    findPrev.setAttribute("aria-label", findPrev.title);
+  }
+  if (findNext) {
+    findNext.title = t("التالي", "Next");
+    findNext.setAttribute("aria-label", findNext.title);
+  }
   localStorage.setItem("medq-language", lang);
   // Dynamic lists (practice cards, the exam runner, the admin panels) re-render
   // their own labels from what they already hold; nothing is fetched again.
@@ -707,6 +740,7 @@ export function showPage(name, options = {}) {
     if (title && key) title.textContent = translations[lang]?.[key] || translations.ar[key] || name;
   }
   syncSelectPlaceholders();
+  clearPageFind();
   closeSidebar();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -806,6 +840,7 @@ export function initShell() {
   });
 
   initGlobalSearch();
+  initPageFind();
   initNotifications();
   watchSelectPlaceholders();
 }
@@ -819,6 +854,26 @@ export function registerServiceWorker() {
       .register("./service-worker.js")
       .catch((error) => console.warn("PWA service worker:", error)),
   );
+}
+
+// The install steps are shown in a dialog inside the page: some in-app browsers
+// swallow alert(), which left the button looking like it did nothing.
+function showInstallHelp(message) {
+  const existing = document.getElementById("medqInstallHelp");
+  if (existing) existing.remove();
+  const box = document.createElement("div");
+  box.id = "medqInstallHelp";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.style.cssText =
+    "position:fixed;inset:0;z-index:9600;display:grid;place-items:center;padding:24px;background:rgba(9,26,42,.55)";
+  box.innerHTML = `<div style="max-width:420px;background:#fff;border-radius:14px;padding:18px 20px;text-align:start;box-shadow:0 24px 60px rgba(9,26,42,.3)"><h3 style="margin:0 0 8px;font-size:16px;color:#102b46">${esc(t("تثبيت MedQ على الهاتف", "Install MedQ on your phone"))}</h3><p style="margin:0 0 14px;font-size:13px;line-height:1.9;color:#4a5a6d">${esc(message)}</p><button type="button" id="medqInstallHelpClose" style="border:0;border-radius:9px;background:#269b8e;color:#fff;font-weight:700;padding:9px 16px;cursor:pointer">${esc(t("تم", "Got it"))}</button></div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  box.addEventListener("click", (event) => {
+    if (event.target === box) close();
+  });
+  document.getElementById("medqInstallHelpClose")?.addEventListener("click", close);
 }
 
 // "Install MedQ" button used by both sign-in screens.
@@ -843,13 +898,19 @@ export function setupInstallButton(button) {
       return;
     }
     if (isIOS) {
-      alert(
-        "لتثبيت MedQ على iPhone أو iPad: اضغط زر المشاركة في Safari، ثم اختر Add to Home Screen (إضافة إلى الشاشة الرئيسية).",
+      showInstallHelp(
+        t(
+          "لتثبيت MedQ على iPhone أو iPad: اضغط زر المشاركة في Safari، ثم اختر Add to Home Screen (إضافة إلى الشاشة الرئيسية).",
+          "To install MedQ on iPhone or iPad: tap the Share button in Safari, then choose Add to Home Screen.",
+        ),
       );
       return;
     }
-    alert(
-      "إذا لم يظهر خيار التثبيت الآن، افتح الموقع من Chrome أو المتصفح المدعوم، ثم افتح قائمة المتصفح واختر تثبيت التطبيق أو Add to Home screen.",
+    showInstallHelp(
+      t(
+        "إذا لم يظهر خيار التثبيت الآن، افتح الموقع من Chrome أو المتصفح المدعوم، ثم افتح قائمة المتصفح واختر تثبيت التطبيق أو Add to Home screen.",
+        "If the install option does not appear, open the site in Chrome or another supported browser, open the browser menu and choose Install app or Add to Home screen.",
+      ),
     );
   });
 }
@@ -949,6 +1010,131 @@ async function openSearchResult(item) {
   }
 }
 
+// In-page find. The header search still filters the question bank exactly as
+// before; on top of that, whatever is typed there is also looked for in the page
+// that is open, and the arrows step through the hits. Everything is read from
+// the DOM already on screen, so this never sends a request.
+let pageFindHits = [];
+let pageFindIndex = -1;
+let pageFindTimer = null;
+
+function pageFindRoot() {
+  return document.querySelector(".page.active");
+}
+
+function updatePageFindUi() {
+  const box = $("pageFind");
+  const counter = $("pageFindCounter");
+  if (!box || !counter) return;
+  if (!pageFindHits.length) {
+    box.hidden = true;
+    counter.textContent = "";
+    return;
+  }
+  box.hidden = false;
+  counter.textContent = `${pageFindIndex + 1} / ${pageFindHits.length}`;
+}
+
+function clearPageFind() {
+  pageFindHits.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    parent.replaceChild(document.createTextNode(mark.textContent), mark);
+    parent.normalize();
+  });
+  pageFindHits = [];
+  pageFindIndex = -1;
+  updatePageFindUi();
+}
+
+function markPageFind(root, query) {
+  const needle = query.toLowerCase();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest("#globalSearchResults, .page-find, script, style, textarea, input, select"))
+        return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const marks = [];
+  nodes.forEach((node) => {
+    const text = node.nodeValue;
+    const lower = text.toLowerCase();
+    const spans = [];
+    let from = 0;
+    let at = lower.indexOf(needle, from);
+    while (at !== -1) {
+      spans.push([at, at + needle.length]);
+      from = at + needle.length;
+      at = lower.indexOf(needle, from);
+    }
+    if (!spans.length) return;
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    spans.forEach(([start, end]) => {
+      if (start > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
+      const mark = document.createElement("mark");
+      mark.className = "page-find-hit";
+      mark.textContent = text.slice(start, end);
+      fragment.appendChild(mark);
+      marks.push(mark);
+      cursor = end;
+    });
+    if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
+    node.parentNode.replaceChild(fragment, node);
+  });
+  return marks;
+}
+
+function focusPageFind(step) {
+  if (!pageFindHits.length) return;
+  pageFindIndex = (pageFindIndex + step + pageFindHits.length) % pageFindHits.length;
+  pageFindHits.forEach((mark, i) => mark.classList.toggle("is-current", i === pageFindIndex));
+  pageFindHits[pageFindIndex].scrollIntoView({ block: "center", behavior: "smooth" });
+  updatePageFindUi();
+}
+
+function runPageFind() {
+  const input = $("globalSearch");
+  const root = pageFindRoot();
+  clearPageFind();
+  if (!input || !root) return;
+  const query = input.value.trim();
+  // One letter matches too much to be useful on a full page.
+  if (query.length < 2) return;
+  pageFindHits = markPageFind(root, query);
+  if (!pageFindHits.length) return;
+  pageFindIndex = 0;
+  pageFindHits[0].classList.add("is-current");
+  updatePageFindUi();
+}
+
+export function resetPageFind() {
+  clearPageFind();
+}
+
+export function initPageFind() {
+  const input = $("globalSearch");
+  if (!input || !$("pageFind")) return;
+  input.addEventListener("input", () => {
+    clearTimeout(pageFindTimer);
+    pageFindTimer = setTimeout(runPageFind, 140);
+  });
+  $("pageFindNext")?.addEventListener("click", () => focusPageFind(1));
+  $("pageFindPrev")?.addEventListener("click", () => focusPageFind(-1));
+  // A redraw replaces the page content, so the marks are gone with it.
+  document.addEventListener("medq:language", () => {
+    pageFindHits = [];
+    pageFindIndex = -1;
+    updatePageFindUi();
+  });
+}
+
 export function initGlobalSearch() {
   const input = $("globalSearch");
   if (!input) return;
@@ -1045,6 +1231,12 @@ function initNotifications() {
     }
     const rect = button.getBoundingClientRect();
     const count = Array.isArray(state.wrongRowsCache) ? state.wrongRowsCache.length : 0;
+    // Arabic needs its own plural forms here: "3 سؤالًا" reads wrong.
+    const wrongCountLabel = (n) =>
+      t(
+        n === 1 ? "سؤال واحد" : n === 2 ? "سؤالان" : n <= 10 ? `${n} أسئلة` : `${n} سؤالًا`,
+        n === 1 ? "1 question" : `${n} questions`,
+      );
     const panel = document.createElement("div");
     panel.id = "medqNotifications";
     panel.dir = document.documentElement.dir || "rtl";
@@ -1053,8 +1245,8 @@ function initNotifications() {
     const waiting = count
       ? `<p style="margin:0 0 11px;font-size:12px;line-height:1.8;color:#4a5a6d">${esc(
           t(
-            `لديك ${count} سؤالًا في قائمة الإجابات الخاطئة.`,
-            `You have ${count} question(s) in your wrong-answers list.`,
+            `لديك ${wrongCountLabel(count)} في قائمة الإجابات الخاطئة.`,
+            `You have ${wrongCountLabel(count)} in your wrong-answers list.`,
           ),
         )}</p><button type="button" id="medqOpenMistakes" style="border:1px solid #d9e5e9;background:#fff;color:#269b8e;border-radius:8px;padding:8px 13px;font-weight:700;font-size:11px;cursor:pointer">${esc(
           t("مراجعة الإجابات الخاطئة", "Review wrong answers"),

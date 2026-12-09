@@ -91,6 +91,14 @@
                 placeholder="ابحث عن سؤال أو مادة..."
                 data-placeholder="searchPlaceholder"
             /></label>
+            <div class="page-find" id="pageFind" hidden>
+              <span class="page-find-counter" id="pageFindCounter"></span
+              ><button type="button" id="pageFindPrev" class="page-find-btn" title="السابق" aria-label="السابق">
+                ▲</button
+              ><button type="button" id="pageFindNext" class="page-find-btn" title="التالي" aria-label="التالي">
+                ▼</button
+              >
+            </div>
             <button
               class="icon-btn"
               id="notificationsButton"
@@ -131,12 +139,12 @@
             <article class="stat-card">
               <div class="stat-icon teal">✓</div>
               <span data-i18n="solvedQuestions">الأسئلة التي تم حلها</span
-              ><strong id="dashboardAttempts">0</strong><small class="muted">محاولات مسجلة فعليًا</small>
+              ><strong id="dashboardAttempts">0</strong><small class="muted" data-i18n="attemptsSub">محاولات مسجلة فعليًا</small>
             </article>
             <article class="stat-card">
               <div class="stat-icon purple">◎</div>
               <span data-i18n="accuracy">نسبة الإجابات الصحيحة</span><strong id="dashboardAccuracy">0%</strong
-              ><small class="muted">من سجل إجاباتك</small>
+              ><small class="muted" data-i18n="accuracySub">من سجل إجاباتك</small>
             </article>
             <article class="stat-card">
               <div class="stat-icon orange">↻</div>
@@ -156,10 +164,10 @@
                   <h2 data-i18n="weeklyActivity">النشاط الأسبوعي</h2>
                   <p data-i18n="weeklySub">نظرة عامة على أدائك</p>
                 </div>
-                <span class="pill">Last 7 days</span>
+                <span class="pill" data-i18n="last7Days">آخر 7 أيام</span>
               </div>
               <div id="weeklyActivityPlaceholder" class="empty-state">
-                <p>سيظهر النشاط الأسبوعي بعد تسجيل محاولاتك الفعلية.</p>
+                <p data-i18n="weeklyEmpty">سيظهر النشاط الأسبوعي بعد تسجيل محاولاتك الفعلية.</p>
               </div>
             </section>
             <section class="panel">
@@ -184,7 +192,7 @@
                 </div>
                 <button class="text-btn" data-go="subjects" data-i18n="allSubjects">كل المواد</button>
               </div>
-              <div class="empty-state"><p>ابدأ الدراسة بعد إضافة المواد والدروس إلى سمسترك.</p></div>
+              <div id="continueLearningBody"><div class="empty-state"><p data-i18n="continueEmpty">ابدأ الدراسة بعد إضافة المواد والدروس إلى سمسترك.</p></div></div>
             </section>
             <section class="panel review-panel">
               <div class="panel-heading">
@@ -425,7 +433,7 @@
           <div class="stats-grid">
             <article class="stat-card">
               <span data-i18n="totalAttempts">إجمالي المحاولات</span><strong id="progressAttempts">0</strong
-              ><small class="muted">Across all subjects</small>
+              ><small class="muted" data-i18n="allSubjectsSub">في كل المواد</small>
             </article>
             <article class="stat-card">
               <span data-i18n="correctAnswers">إجابات صحيحة</span><strong id="progressCorrect">0</strong
@@ -433,7 +441,7 @@
             </article>
             <article class="stat-card">
               <span data-i18n="incorrectAnswers">إجابات خاطئة</span><strong id="progressWrong">0</strong
-              ><small class="muted">Incorrect answers</small>
+              ><small class="muted" data-i18n="wrongAnswersSub">إجابات خاطئة</small>
             </article>
           </div>
           <div class="panel">
@@ -837,6 +845,12 @@
                 ><input type="checkbox" id="questionFilterIncomplete" /><span
                   data-i18n="filterIncompleteOnly"
                   >الاختيارات الناقصة فقط</span
+                ></label
+              >
+              <label class="inline-check"
+                ><input type="checkbox" id="questionFilterNoAnswer" /><span
+                  data-i18n="filterNoAnswerOnly"
+                  >بدون إجابة فقط</span
                 ></label
               >
               <label class="users-search"

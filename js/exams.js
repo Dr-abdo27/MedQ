@@ -136,6 +136,37 @@ export function startTimer(seconds) {
   state.timerId = setInterval(tick, 1000);
 }
 
+// The result block is redrawn from what was submitted, so it follows a language
+// switch instead of keeping the words it was built with.
+let lastExamResult = null;
+let lastExamReview = null;
+
+function renderExamResult() {
+  const root = $("examResult");
+  if (!root) return;
+  if (!lastExamResult) {
+    root.innerHTML = "";
+    return;
+  }
+  const r = lastExamResult;
+  root.innerHTML =
+    `<div class="exam-result-summary"><strong>${r.accuracy}%</strong><p>${t(
+      `النتيجة: ${r.correct_answers} إجابة صحيحة من ${r.total_questions} · ${r.incorrect_answers} إجابة خاطئة`,
+      `Score: ${r.correct_answers} correct out of ${r.total_questions} · ${r.incorrect_answers} incorrect`,
+    )}</p>${r.auto ? `<p>${t("انتهى الوقت وتم تسليم الامتحان.", "Time is up and the exam was submitted.")}</p>` : ""}</div><h3>${t("مراجعة إجابات الامتحان", "Exam answer review")}</h3>` +
+    (lastExamReview || [])
+      .map(
+        (q, i) =>
+          `<article class="live-question-card"><div class="question-meta">${t(`سؤال ${i + 1}`, `QUESTION ${i + 1}`)} · ${q.is_correct ? t("صحيحة", "CORRECT") : t("خاطئة", "INCORRECT")}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="exam-review-options">${(q.options || []).map((option, j) => `<div class="exam-review-option ${j === Number(q.correct_option) ? "is-correct-review" : ""} ${q.selected_option !== null && j === Number(q.selected_option) && !q.is_correct ? "is-wrong-review" : ""}"><span>${esc(optionLabel(j, repairLigatures(option)))}</span><strong>${j === Number(q.correct_option) ? "✓" : q.selected_option !== null && j === Number(q.selected_option) ? "✕" : ""}</strong></div>`).join("")}</div></article>`,
+      )
+      .join("");
+  if ($("examRunnerSub"))
+    $("examRunnerSub").textContent = t(
+      "تم تسليم الامتحان. يمكنك مراجعة إجاباتك أدناه.",
+      "Exam submitted. Review your answers below.",
+    );
+}
+
 export async function submitExam(auto = false) {
   $("submitCustomExam").disabled = true;
   clearInterval(state.timerId);
@@ -150,27 +181,15 @@ export async function submitExam(auto = false) {
     return;
   }
   const r = Array.isArray(data) ? data[0] : data;
-  $("examResult").innerHTML =
-    `<div class="exam-result-summary"><strong>${r.accuracy}%</strong><p>${t(
-      `النتيجة: ${r.correct_answers} إجابة صحيحة من ${r.total_questions} · ${r.incorrect_answers} إجابة خاطئة`,
-      `Score: ${r.correct_answers} correct out of ${r.total_questions} · ${r.incorrect_answers} incorrect`,
-    )}</p>${auto ? `<p>${t("انتهى الوقت وتم تسليم الامتحان.", "Time is up and the exam was submitted.")}</p>` : ""}</div><h3>${t("مراجعة إجابات الامتحان", "Exam answer review")}</h3>`;
+  lastExamResult = { ...r, auto, examId: state.examId };
   const review = await db.rpc("get_custom_exam_review", { p_exam_id: state.examId });
   if (review.error) {
-    $("examResult").innerHTML += `<p>${esc(review.error.message)}</p>`;
+    $("examResult").innerHTML = `<p>${esc(review.error.message)}</p>`;
     return;
   }
-  $("examResult").innerHTML += review.data
-    .map(
-      (q, i) =>
-        `<article class="live-question-card"><div class="question-meta">${t(`سؤال ${i + 1}`, `QUESTION ${i + 1}`)} · ${q.is_correct ? t("صحيحة", "CORRECT") : t("خاطئة", "INCORRECT")}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="exam-review-options">${(q.options || []).map((option, j) => `<div class="exam-review-option ${j === Number(q.correct_option) ? "is-correct-review" : ""} ${q.selected_option !== null && j === Number(q.selected_option) && !q.is_correct ? "is-wrong-review" : ""}"><span>${esc(optionLabel(j, repairLigatures(option)))}</span><strong>${j === Number(q.correct_option) ? "✓" : q.selected_option !== null && j === Number(q.selected_option) ? "✕" : ""}</strong></div>`).join("")}</div></article>`,
-    )
-    .join("");
+  lastExamReview = review.data || [];
+  renderExamResult();
   $("submitCustomExam").hidden = true;
-  $("examRunnerSub").textContent = t(
-    "تم تسليم الامتحان. يمكنك مراجعة إجاباتك أدناه.",
-    "Exam submitted. Review your answers below.",
-  );
   await Promise.all([loadStats(), loadMistakes(), loadExamHistory()]);
 }
 
@@ -232,6 +251,12 @@ export async function loadExamHistory() {
         alert(t("تعذر حذف الاختبار: ", "Could not delete the exam: ") + error.message);
         return;
       }
+      if (lastExamResult && String(lastExamResult.examId) === String(btn.dataset.deleteExam)) {
+        lastExamResult = null;
+        lastExamReview = null;
+        renderExamResult();
+        if ($("submitCustomExam")) $("submitCustomExam").hidden = true;
+      }
       if (!$("examHistoryReview").hidden) {
         $("examHistoryReview").hidden = true;
         $("examHistoryReview").innerHTML = "";
@@ -273,4 +298,7 @@ function refreshExamLabels() {
     );
 }
 
-document.addEventListener("medq:language", refreshExamLabels);
+document.addEventListener("medq:language", () => {
+  refreshExamLabels();
+  if (lastExamResult) renderExamResult();
+});

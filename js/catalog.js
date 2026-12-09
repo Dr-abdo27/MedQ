@@ -2,7 +2,7 @@
 // used by the practice, exam and admin screens.
 
 import { db } from "./config.js";
-import { $, esc, isSubjectWidePastLecture, state } from "./core.js";
+import { $, esc, isSubjectWidePastLecture, state, t } from "./core.js";
 import { showPage } from "./ui.js";
 import { loadQuestions } from "./practice.js";
 
@@ -69,7 +69,7 @@ export async function loadCatalog() {
             const ls = state.lectures.filter(
               (x) => String(x.subject_id) === String(sub.id) && !isSubjectWidePastLecture(x),
             );
-            return `<article class="subject-card"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0, 2).toUpperCase())}</div><span class="pill">${ls.length} Lessons</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description || "")}</p>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-edit-subject="${sub.id}">تعديل المادة</button><button type="button" data-delete-subject="${sub.id}">حذف المادة</button></div>` : ""}<div class="lecture-list open">${ls.map((l) => `<div class="lecture-admin-row"><button type="button" data-open-lesson="${l.id}">${esc(l.title)} <span>›</span></button>${state.currentUserIsAdmin ? `<button type="button" data-edit-lecture="${l.id}">تعديل</button><button type="button" data-delete-lecture="${l.id}">حذف</button>` : ""}</div>`).join("") || '<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
+            return `<article class="subject-card" data-subject-card="${esc(sub.id)}"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0, 2).toUpperCase())}</div><span class="pill">${esc(lessonCountLabel(ls.length))}</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description || "")}</p>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-edit-subject="${sub.id}">تعديل المادة</button><button type="button" data-delete-subject="${sub.id}">حذف المادة</button></div>` : ""}<div class="lecture-list open">${ls.map((l) => `<div class="lecture-admin-row"><button type="button" data-open-lesson="${l.id}">${esc(l.title)} <span>›</span></button>${state.currentUserIsAdmin ? `<button type="button" data-edit-lecture="${l.id}">تعديل</button><button type="button" data-delete-lecture="${l.id}">حذف</button>` : ""}</div>`).join("") || '<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
           })
           .join("")
       : '<div class="empty-state"><h3>لا توجد مواد متاحة حاليًا</h3><p>سيتم عرض مواد سمسترك هنا بعد أن تضيفها الإدارة.</p></div>';
@@ -193,6 +193,15 @@ export function renderExamLessonChoices() {
     : '<p class="muted">لا توجد مواد أو دروس في سمسترك حتى الآن.</p>';
 }
 
+// "1 Lessons" was wrong in both languages; the count follows the page language
+// and Arabic gets its own plural forms.
+function lessonCountLabel(n) {
+  return t(
+    n === 0 ? "لا دروس" : n === 1 ? "درس واحد" : n === 2 ? "درسان" : n <= 10 ? `${n} دروس` : `${n} درسًا`,
+    n === 1 ? "1 lesson" : `${n} lessons`,
+  );
+}
+
 export function fillAdminSubjectSelects() {
   const semesterOptions =
     '<option value="">اختر السمستر</option>' +
@@ -271,3 +280,19 @@ export function fillAdminLessonSelect(subjectId) {
       .map((x) => `<option value="${x.id}">${esc(x.title)}</option>`)
       .join("");
 }
+
+// The lesson count on a subject card is the only wording in the cards that
+// depends on the language, so a switch only rewrites that pill.
+document.addEventListener("medq:language", () => {
+  const container = $("liveSubjects");
+  if (!container) return;
+  container.querySelectorAll("[data-subject-card]").forEach((card) => {
+    const subject = state.subjects.find((x) => String(x.id) === String(card.dataset.subjectCard));
+    const pill = card.querySelector(".pill");
+    if (!subject || !pill) return;
+    const lessons = state.lectures.filter(
+      (x) => String(x.subject_id) === String(subject.id) && !isSubjectWidePastLecture(x),
+    ).length;
+    pill.textContent = lessonCountLabel(lessons);
+  });
+});

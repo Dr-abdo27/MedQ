@@ -3583,3 +3583,47 @@ body.medq-modal-open {
   resize: vertical;
   line-height: 1.6;
 }
+
+/* In-page find: the counter and arrows that step through the matches of what
+   is typed in the header search, plus the highlight itself. */
+.page-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.page-find[hidden] {
+  display: none;
+}
+.page-find-counter {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4a5a6d;
+  min-width: 32px;
+  text-align: center;
+  direction: ltr;
+}
+.page-find-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #dbe6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #2c4a66;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.page-find-btn:hover {
+  background: #eef6fb;
+}
+mark.page-find-hit {
+  background: #fff2a8;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+mark.page-find-hit.is-current {
+  background: #ffb703;
+  box-shadow: 0 0 0 2px rgba(255, 183, 3, 0.35);
+}
