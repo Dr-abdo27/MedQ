@@ -1,7 +1,7 @@
 // Student profile page and the dashboard/progress numbers.
 
 import { db } from "./config.js";
-import { $, esc, say, state } from "./core.js";
+import { $, esc, say, state, t } from "./core.js";
 import { setLanguage } from "./ui.js";
 
 export async function initProfile() {
@@ -15,10 +15,12 @@ export async function initProfile() {
     .eq("id", user.id)
     .maybeSingle();
   let avatarPath = p?.avatar_path || null;
+  if ($("removeAvatar")) $("removeAvatar").hidden = !avatarPath;
   if (p?.preferred_language) setLanguage(p.preferred_language);
   if ($("profileFullName")) $("profileFullName").value = p?.full_name || user.user_metadata?.full_name || "";
   if ($("profileEmailInput")) $("profileEmailInput").value = user.email || "";
-  const semesterLabel = state.semesters.find((x) => x.id === p?.semester_id)?.name || "غير محدد";
+  const semesterLabel =
+    state.semesters.find((x) => x.id === p?.semester_id)?.name || t("غير محدد", "Not set");
   if ($("profileSemester")) $("profileSemester").value = semesterLabel;
   if ($("studentSemesterLabel")) $("studentSemesterLabel").textContent = semesterLabel;
   const avatar = $("profileAvatarLarge");
@@ -94,6 +96,7 @@ export async function initProfile() {
       return;
     }
     avatarPath = path;
+    if ($("removeAvatar")) $("removeAvatar").hidden = false;
     const { data } = await db.storage.from("medq-avatars").createSignedUrl(path, 3600);
     if (data?.signedUrl) {
       avatar.innerHTML = `<img src="${data.signedUrl}" alt="Profile avatar">`;
@@ -116,6 +119,7 @@ export async function initProfile() {
     }
     await db.from("profiles").update({ avatar_path: null }).eq("id", user.id);
     avatarPath = null;
+    if ($("removeAvatar")) $("removeAvatar").hidden = true;
     const initial = ($("profileFullName")?.value || p?.full_name || "S")[0].toUpperCase();
     avatar.textContent = initial;
     const top = document.querySelector(".top-actions .avatar.small");

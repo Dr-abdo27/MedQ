@@ -147,7 +147,7 @@ export function renderWrongQuestionCard(q) {
   const lectureTitle = isSubjectWidePastLecture({ title: q.lecture_title })
     ? "كل أسئلة السنين السابقة للمادة"
     : q.lecture_title || "درس غير محدد";
-  return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name || "مادة غير محددة")} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer, (q.options || [])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option, (q.options || [])[q.correct_option]))}</b></p></div>${q.explanation_excerpt ? `<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button>` : ""}<div class="book-reference" hidden></div></article>`;
+  return `<article class="mistake-item favorite-question-card" data-wrong-card="${q.question_id}"><div class="favorite-question-head"><div class="mistake-head"><span>${esc(q.subject_name || "مادة غير محددة")} · ${esc(lectureTitle)}</span><span class="wrong-tag">إجابة خاطئة</span></div><div class="wrong-question-actions"><button type="button" class="heart-btn" data-favorite="${q.question_id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="single-delete-btn" data-delete-wrong-question="${q.question_id}" title="حذف من الإجابات الخاطئة" aria-label="حذف السؤال من الإجابات الخاطئة">⌫</button></div></div><h3 class="medical-question">${esc(q.question_text)}</h3><div class="mistake-options">${options}</div><div class="answer-review"><p>إجابتك: <b class="wrong-text">${esc(optionLabel(q.your_answer, (q.options || [])[q.your_answer]))}</b></p><p>الإجابة الصحيحة: <b class="correct-text">${esc(optionLabel(q.correct_option, (q.options || [])[q.correct_option]))}</b></p></div></article>`;
 }
 
 export function renderFavoriteQuestionCard(q) {
@@ -170,53 +170,7 @@ export function renderFavoriteQuestionCard(q) {
     .join("");
   return (
     `<article class="favorite-sample favorite-question-card"><div class="favorite-question-head"><h3 class="medical-question">${esc(q.question_text)}</h3><button type="button" class="heart-btn is-favorite" data-favorite="${q.question_id}" aria-pressed="true" aria-label="إزالة من المفضلة" title="إزالة من المفضلة"><span>♥</span></button></div><ul class="favorite-options">${options}</ul>${q.selected_option !== null && q.selected_option !== undefined ? `<small class="muted">${q.is_correct ? "إجابتك السابقة صحيحة" : "إجابتك السابقة غير صحيحة"}</small>` : '<small class="muted">لم يسبق لك حل هذا السؤال.</small>'}` +
-    (q.explanation_excerpt
-      ? `<button type="button" class="reference-toggle" data-reference="${q.question_id}">عرض التفسير من الكتاب</button><div class="book-reference" hidden></div>`
-      : "") +
     `</article>`
-  );
-}
-
-export function cleanBookExplanation(raw) {
-  const text = String(raw || "").trim();
-  if (!text) return "";
-  const explicit = text.match(
-    /(?:explanation|rationale|answer\s+explanation|التفسير|الشرح)\s*[:\-]\s*([\s\S]+)/i,
-  );
-  if (explicit?.[1]?.trim()) return explicit[1].trim();
-  const optionMarkers = (text.match(/(?:^|\s)(?:\([a-d]\)|[a-d][).:\-])\s+/gi) || []).length;
-  if (optionMarkers >= 3) return "";
-  return text;
-}
-
-export async function bindBookReferences(root) {
-  root.querySelectorAll("[data-reference]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const box = b.nextElementSibling;
-      if (!box.hidden) {
-        box.hidden = true;
-        b.textContent = "عرض التفسير من الكتاب";
-        return;
-      }
-      if (!box.dataset.loaded) {
-        const { data, error } = await db.rpc("get_question_book_reference", {
-          p_question_id: b.dataset.reference,
-        });
-        const r = Array.isArray(data) ? data[0] : data;
-        const explanation = cleanBookExplanation(r?.source_paragraph);
-        if (!error && !explanation) {
-          b.hidden = true;
-          box.dataset.loaded = "1";
-          return;
-        }
-        box.textContent = error
-          ? error.message
-          : `${r.book_title || "Book"}${r.source_page ? ` · Page ${r.source_page}` : ""}\n\n${explanation}`;
-        box.dataset.loaded = "1";
-      }
-      box.hidden = false;
-      b.textContent = "إخفاء التفسير";
-    }),
   );
 }
 
@@ -249,7 +203,6 @@ export async function loadMistakesImplementation() {
         : "") ||
     '<div class="empty-state"><h3>لا توجد إجابات خاطئة حتى الآن</h3><p>بعد حل الأسئلة ستظهر أخطاؤك هنا.</p></div>';
   await bindFavoriteButtons(root);
-  await bindBookReferences(root);
   bindWrongAnswerDeleteButtons(root);
 }
 

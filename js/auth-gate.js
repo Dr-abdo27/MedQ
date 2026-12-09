@@ -2,7 +2,7 @@
 // auth.html is the standalone version of the same form.
 
 import { db } from "./config.js";
-import { state } from "./core.js";
+import { state, t } from "./core.js";
 import { registerServiceWorker, setupInstallButton } from "./ui.js";
 
 let screen = null;
@@ -120,6 +120,9 @@ async function loadProfileAndRole(user) {
   const usersLink = document.querySelector('.nav-link[data-page="users"]');
   if (adminLink) adminLink.hidden = !state.currentUserIsAdmin;
   if (usersLink) usersLink.hidden = !state.currentUserIsAdmin;
+  // A student has nothing under the "الإدارة" heading, so it stays hidden too.
+  const managementCaption = document.querySelector(".nav-caption");
+  if (managementCaption) managementCaption.hidden = !state.currentUserIsAdmin;
 
   screen.style.display = "none";
   shell.style.display = "";
@@ -141,7 +144,7 @@ function addLogoutButton() {
   const button = document.createElement("button");
   button.id = "medq-logout";
   button.type = "button";
-  button.textContent = "تسجيل الخروج";
+  button.textContent = t("تسجيل الخروج", "Sign out");
   button.addEventListener("click", async () => {
     button.disabled = true;
     const { error } = await db.auth.signOut();

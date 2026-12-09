@@ -7,10 +7,10 @@
     <meta name="theme-color" content="#102b46" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="style.css?v=20261208" />
+    <link rel="stylesheet" href="style.css?v=20261209" />
   </head>
   <body>
-    <div class="app-shell">
+    <div class="app-shell" style="display: none">
       <aside class="sidebar" id="sidebar">
         <button class="sidebar-close" id="sidebarClose" type="button" aria-label="إغلاق القائمة">×</button>
         <div class="brand">
@@ -20,7 +20,7 @@
         <div class="profile-mini">
           <div class="avatar" id="profileAvatar">S</div>
           <div>
-            <b id="profileName" data-i18n="student">Student</b><small id="profileEmail">Not signed in</small>
+            <b id="profileName">Student</b><small id="profileEmail">Not signed in</small>
           </div>
         </div>
         <nav>
@@ -30,9 +30,11 @@
           <button class="nav-link" data-page="subjects">
             <span>▦</span><em data-i18n="subjects">المواد والمحاضرات</em>
           </button>
-          <button class="nav-link" data-page="practice"><span>✓</span><em>التدريب على الدروس</em></button>
+          <button class="nav-link" data-page="practice">
+            <span>✓</span><em data-i18n="practiceNav">التدريب على الدروس</em>
+          </button>
           <button class="nav-link" data-page="previous-years">
-            <span>▤</span><em>أسئلة السنوات السابقة</em>
+            <span>▤</span><em data-i18n="previousYearsNav">أسئلة السنوات السابقة</em>
           </button>
           <button class="nav-link" data-page="quiz">
             <span>✎</span><em data-i18n="quiz">الاختبارات المخصصة</em>
@@ -46,7 +48,9 @@
           <button class="nav-link" data-page="progress">
             <span>▥</span><em data-i18n="progress">التقدم الدراسي</em>
           </button>
-          <button class="nav-link" data-page="profile"><span>◎</span><em>الملف الشخصي</em></button>
+          <button class="nav-link" data-page="profile">
+            <span>◎</span><em data-i18n="profileNav">الملف الشخصي</em>
+          </button>
           <div class="nav-caption" data-i18n="management">الإدارة</div>
           <button class="nav-link" data-page="admin">
             <span>⚙</span><em data-i18n="admin">لوحة الإدارة</em>
@@ -87,7 +91,16 @@
                 placeholder="ابحث عن سؤال أو مادة..."
                 data-placeholder="searchPlaceholder"
             /></label>
-            <button class="icon-btn" title="Notifications">♧<i></i></button>
+            <button
+              class="icon-btn"
+              id="notificationsButton"
+              type="button"
+              title="الإشعارات"
+              aria-label="الإشعارات"
+              aria-expanded="false"
+            >
+              ♧<i></i>
+            </button>
             <select
               id="adminGlobalSemester"
               class="language"
@@ -212,29 +225,30 @@
         <section class="page" id="page-practice">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">STUDY AFTER EACH LESSON</p>
-              <h1>التدريب على الدروس</h1>
-              <p class="muted">
-                اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة والشرح بعد اختيارك، بينما يظل مرجع الكتاب
-                مخفيًا حتى تطلب عرضه.
+              <p class="eyebrow" data-i18n="practiceEyebrow">STUDY AFTER EACH LESSON</p>
+              <h1 data-i18n="practiceTitle">التدريب على الدروس</h1>
+              <p class="muted" data-i18n="practiceDesc">
+                اختر المادة والدرس، ثم أجب عن الأسئلة. ستظهر الإجابة الصحيحة والشرح بعد اختيارك.
               </p>
             </div>
           </div>
           <section class="panel">
             <div class="form-grid">
               <label
-                >المادة<select id="practiceSubject">
+                ><span data-i18n="subject">المادة</span><select id="practiceSubject">
                   <option value="">اختر المادة</option>
                 </select></label
               ><label
-                >الدرس<select id="practiceLecture">
+                ><span data-i18n="lecture">الدرس</span><select id="practiceLecture">
                   <option value="">اختر الدرس</option>
                 </select></label
               >
             </div>
             <div class="practice-actions">
-              <button class="primary" id="loadPractice">عرض جميع الأسئلة</button
-              ><button class="outline-btn" id="redoLesson" type="button" disabled>↻ حل مرة أخرى</button>
+              <button class="primary" id="loadPractice" data-i18n="showAllQuestions">عرض جميع الأسئلة</button
+              ><button class="outline-btn" id="redoLesson" type="button" disabled data-i18n="redoLesson">
+                ↻ حل مرة أخرى</button
+              >
             </div>
             <div id="practiceQuestions" class="live-question-list" aria-live="polite"></div>
           </section>
@@ -242,9 +256,9 @@
         <section class="page" id="page-previous-years">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">PAST EXAM QUESTIONS</p>
-              <h1>أسئلة السنوات السابقة</h1>
-              <p class="muted">
+              <p class="eyebrow" data-i18n="pastEyebrow">PAST EXAM QUESTIONS</p>
+              <h1 data-i18n="previousYearsTitle">أسئلة السنوات السابقة</h1>
+              <p class="muted" data-i18n="pastDesc">
                 تدرب على الأسئلة المصنفة كأسئلة سنوات سابقة، مع ظهور التصحيح بعد اختيار الإجابة.
               </p>
             </div>
@@ -252,25 +266,27 @@
           <section class="panel">
             <div class="form-grid">
               <label
-                >المادة<select id="pastSubject">
+                ><span data-i18n="subject">المادة</span><select id="pastSubject">
                   <option value="">اختر المادة</option>
                 </select></label
               ><label
-                >الدرس<select id="pastLecture">
+                ><span data-i18n="lecture">الدرس</span><select id="pastLecture">
                   <option value="">اختر الدرس</option>
                 </select></label
               >
             </div>
-            <button class="primary" id="loadPast">عرض أسئلة السنوات السابقة</button>
+            <button class="primary" id="loadPast" data-i18n="showPastQuestions">
+              عرض أسئلة السنوات السابقة
+            </button>
             <div id="pastQuestions" class="live-question-list" aria-live="polite"></div>
           </section>
         </section>
         <section class="page" id="page-quiz">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">BUILD YOUR OWN EXAM</p>
-              <h1>الاختبارات المخصصة</h1>
-              <p class="muted">
+              <p class="eyebrow" data-i18n="examEyebrow">BUILD YOUR OWN EXAM</p>
+              <h1 data-i18n="customExamsTitle">الاختبارات المخصصة</h1>
+              <p class="muted" data-i18n="examDesc">
                 اختَر أكثر من مادة وأكثر من درس من سمسترك، وأنشئ امتحانًا يحاكي الامتحان الحقيقي.
               </p>
             </div>
@@ -278,8 +294,8 @@
           <section class="panel custom-test">
             <div class="panel-heading">
               <div>
-                <h2>تكوين اختبار جديد</h2>
-                <p>السمستر يُحدد تلقائيًا من حسابك.</p>
+                <h2 data-i18n="buildNewExam">تكوين اختبار جديد</h2>
+                <p data-i18n="examSemesterNote">السمستر يُحدد تلقائيًا من حسابك.</p>
               </div>
               <span class="pill">Custom Exam</span>
             </div>
@@ -288,66 +304,71 @@
             </div>
             <div class="form-grid exam-settings">
               <label
-                >مصدر الأسئلة<select id="examSource">
-                  <option value="both">التدريب + السنوات السابقة</option>
-                  <option value="practice">أسئلة التدريب</option>
-                  <option value="previous_year">السنوات السابقة</option>
+                ><span data-i18n="examSourceLabel">مصدر الأسئلة</span><select id="examSource">
+                  <option value="both" data-i18n="srcBoth">التدريب + السنوات السابقة</option>
+                  <option value="practice" data-i18n="srcPractice">أسئلة التدريب</option>
+                  <option value="previous_year" data-i18n="srcPast">السنوات السابقة</option>
                 </select></label
               >
               <label
-                >عدد الأسئلة<input
+                ><span data-i18n="examCountLabel">عدد الأسئلة</span><input
                   id="examCount"
                   type="number"
                   min="1"
                   step="1"
+                  data-placeholder="examCountPlaceholder"
                   placeholder="اكتب العدد المطلوب"
                   required
               /></label>
               <label
-                >توزيع الأسئلة<select id="examDistribution">
-                  <option value="random">عشوائي</option>
-                  <option value="balanced">توزيع متساوٍ على الدروس</option>
+                ><span data-i18n="examDistributionLabel">توزيع الأسئلة</span><select id="examDistribution">
+                  <option value="random" data-i18n="distRandom">عشوائي</option>
+                  <option value="balanced" data-i18n="distBalanced">توزيع متساوٍ على الدروس</option>
                 </select></label
               >
               <label
-                >الصعوبة<select id="examDifficulty">
-                  <option value="">كل المستويات</option>
-                  <option value="easy">سهل</option>
-                  <option value="medium">متوسط</option>
-                  <option value="hard">صعب</option>
+                ><span data-i18n="examDifficultyLabel">الصعوبة</span><select id="examDifficulty">
+                  <option value="" data-i18n="allLevels">كل المستويات</option>
+                  <option value="easy" data-i18n="levelEasy">سهل</option>
+                  <option value="medium" data-i18n="levelMedium">متوسط</option>
+                  <option value="hard" data-i18n="levelHard">صعب</option>
                 </select></label
               >
               <label
-                >مدة الامتحان<select id="examTime">
-                  <option value="">بدون مؤقت</option>
-                  <option value="15">15 دقيقة</option>
-                  <option value="30">30 دقيقة</option>
-                  <option value="45">45 دقيقة</option>
-                  <option value="60">60 دقيقة</option>
-                  <option value="90">90 دقيقة</option>
+                ><span data-i18n="examTimeLabel">مدة الامتحان</span><select id="examTime">
+                  <option value="" data-i18n="timeNoTimer">بدون مؤقت</option>
+                  <option value="15" data-i18n="time15">15 دقيقة</option>
+                  <option value="30" data-i18n="time30">30 دقيقة</option>
+                  <option value="45" data-i18n="time45">45 دقيقة</option>
+                  <option value="60" data-i18n="time60">60 دقيقة</option>
+                  <option value="90" data-i18n="time90">90 دقيقة</option>
                 </select></label
               >
             </div>
-            <button class="primary" id="startCustomExam">إنشاء وبدء الامتحان</button>
+            <button class="primary" id="startCustomExam" data-i18n="startExamBtn">
+              إنشاء وبدء الامتحان
+            </button>
             <p class="form-note" id="examBuilderMessage" role="status"></p>
           </section>
           <section class="panel exam-runner" id="examRunner" hidden>
             <div class="panel-heading">
               <div>
-                <h2 id="examRunnerTitle">الامتحان</h2>
-                <p id="examRunnerSub">لن تظهر الإجابات أو التفسيرات قبل التسليم.</p>
+                <h2 id="examRunnerTitle" data-i18n="examRunnerTitle">الامتحان</h2>
+                <p id="examRunnerSub" data-i18n="examRunnerSub">
+                  لن تظهر الإجابات أو التفسيرات قبل التسليم.
+                </p>
               </div>
               <span class="pill" id="examProgress">0 / 0</span>
             </div>
             <div id="examQuestions" class="live-question-list"></div>
-            <button class="primary" id="submitCustomExam">تسليم الامتحان</button>
+            <button class="primary" id="submitCustomExam" data-i18n="submitExam">تسليم الامتحان</button>
             <div id="examResult" aria-live="polite"></div>
           </section>
           <section class="panel exam-history-panel">
             <div class="panel-heading">
               <div>
-                <h2>سجل الاختبارات</h2>
-                <p>كل الاختبارات التي سلّمتها ونتائجها السابقة.</p>
+                <h2 data-i18n="examHistoryTitle">سجل الاختبارات</h2>
+                <p data-i18n="examHistoryDesc">كل الاختبارات التي سلّمتها ونتائجها السابقة.</p>
               </div>
             </div>
             <div id="examHistoryList"><p class="muted">جارٍ تحميل سجل الاختبارات...</p></div>
@@ -429,46 +450,50 @@
         <section class="page" id="page-profile">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">ACCOUNT SETTINGS</p>
-              <h1>الملف الشخصي</h1>
-              <p class="muted">حدّث بياناتك وصورتك وكلمة المرور.</p>
+              <p class="eyebrow" data-i18n="accountSettings">ACCOUNT SETTINGS</p>
+              <h1 data-i18n="profileTitle">الملف الشخصي</h1>
+              <p class="muted" data-i18n="profileDesc">حدّث بياناتك وصورتك وكلمة المرور.</p>
             </div>
           </div>
           <section class="panel profile-settings">
             <div class="profile-avatar-editor">
               <div class="avatar profile-large" id="profileAvatarLarge">S</div>
               <label class="outline-btn"
-                >تغيير الصورة<input
+                ><span data-i18n="changePhoto">تغيير الصورة</span><input
                   type="file"
                   id="avatarUpload"
                   accept="image/png,image/jpeg,image/webp"
                   hidden /></label
-              ><button class="text-button" id="removeAvatar" type="button">حذف الصورة</button>
+              ><button class="text-button" id="removeAvatar" type="button" data-i18n="removePhoto" hidden>
+                حذف الصورة</button
+              >
             </div>
             <div class="form-grid">
-              <label>الاسم الكامل<input id="profileFullName" type="text" maxlength="120" /></label
-              ><label>البريد الإلكتروني<input id="profileEmailInput" type="email" readonly /></label
-              ><label>السمستر<input id="profileSemester" type="text" readonly /></label>
+              <label><span data-i18n="fullName">الاسم الكامل</span><input id="profileFullName" type="text" maxlength="120" /></label
+              ><label><span data-i18n="emailAddress">البريد الإلكتروني</span><input id="profileEmailInput" type="email" readonly /></label
+              ><label><span data-i18n="semesterLabel">السمستر</span><input id="profileSemester" type="text" readonly /></label>
             </div>
-            <button class="primary" id="saveProfile">حفظ الاسم</button>
+            <button class="primary" id="saveProfile" data-i18n="saveName">حفظ الاسم</button>
             <hr />
-            <h2>تغيير كلمة المرور</h2>
+            <h2 data-i18n="changePasswordTitle">تغيير كلمة المرور</h2>
             <div class="form-grid">
               <label
-                >كلمة المرور الجديدة<input
+                ><span data-i18n="newPassword">كلمة المرور الجديدة</span><input
                   id="profileNewPassword"
                   type="password"
                   minlength="8"
                   autocomplete="new-password" /></label
               ><label
-                >تأكيد كلمة المرور<input
+                ><span data-i18n="confirmPassword">تأكيد كلمة المرور</span><input
                   id="profileConfirmPassword"
                   type="password"
                   minlength="8"
                   autocomplete="new-password"
               /></label>
             </div>
-            <button class="outline-btn" id="changePassword">تحديث كلمة المرور</button>
+            <button class="outline-btn" id="changePassword" data-i18n="updatePassword">
+              تحديث كلمة المرور
+            </button>
             <p class="form-note" id="profileMessage" role="status"></p>
           </section>
         </section>
@@ -716,12 +741,6 @@
                 ><label>رقم صفحة الكتاب<input id="manualSourcePage" type="number" min="1" /></label>
               </div>
               <label>الشرح (بالإنجليزية)<textarea id="manualExplanation" rows="3"></textarea></label
-              ><label
-                >التفسير/الاقتباس من الكتاب<textarea
-                  id="manualBookExcerpt"
-                  rows="4"
-                  placeholder="Exact excerpt from the uploaded source"
-                ></textarea></label
               ><button class="primary" id="saveManualQuestion">حفظ السؤال للمراجعة</button>
               <p class="form-note" id="manualQuestionMessage"></p>
             </div>
@@ -795,6 +814,67 @@
       </main>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/boot.js"></script>
+    <script>
+      // Safety net: if the app files do not arrive (offline or a failing script),
+      // show a clear message with a retry instead of an empty dashboard shell.
+      (function () {
+        var retried = false;
+        function failure() {
+          if (document.getElementById("medq-boot-error")) return;
+          var en = (document.documentElement.lang || "ar") === "en";
+          var box = document.createElement("div");
+          box.id = "medq-boot-error";
+          box.setAttribute("role", "alert");
+          box.dir = en ? "ltr" : "rtl";
+          box.style.cssText =
+            "position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#0b2038;color:#eaf3f9;font-family:Arial,sans-serif;text-align:center";
+          box.innerHTML =
+            '<div style="max-width:420px">' +
+            '<h1 style="font-size:20px;margin:0 0 10px">' +
+            (en ? "The app could not load" : "تعذر تحميل التطبيق") +
+            "</h1>" +
+            '<p style="line-height:1.8;color:#b9cbdd;margin:0">' +
+            (en
+              ? "One of the app files did not arrive. Check your connection, then try again."
+              : "لم يصل أحد ملفات التطبيق. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.") +
+            "</p>" +
+            '<button type="button" id="medq-boot-retry" style="margin-top:18px;padding:11px 18px;border:0;border-radius:10px;background:#2f9d8f;color:#fff;font-weight:700;cursor:pointer">' +
+            (en ? "Reload the app" : "إعادة تحميل التطبيق") +
+            "</button></div>";
+          document.body.appendChild(box);
+          document.getElementById("medq-boot-retry").addEventListener("click", function () {
+            location.reload();
+          });
+        }
+        window.medqBootFailed = function () {
+          if (retried) {
+            failure();
+            return;
+          }
+          retried = true;
+          var retry = document.createElement("script");
+          retry.type = "module";
+          retry.src = "js/boot.js?retry=" + Date.now();
+          retry.onerror = failure;
+          document.body.appendChild(retry);
+        };
+        window.addEventListener("load", function () {
+          setTimeout(function () {
+            // The app is fine if it says so, if the sign-in screen is up, or if
+            // the shell is already visible.
+            if (document.documentElement.dataset.medqBooted === "1") return;
+            if (document.getElementById("medq-auth-screen")) return;
+            var shell = document.querySelector(".app-shell");
+            if (shell && shell.style.display !== "none") return;
+            failure();
+          }, 9000);
+        });
+      })();
+    </script>
+    <script
+      type="module"
+      src="js/boot.js"
+      onerror="window.medqBootFailed && window.medqBootFailed()"
+    ></script>
   </body>
 </html>

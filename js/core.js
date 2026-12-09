@@ -64,3 +64,54 @@ export const isStaleProcessingJob = (job) => {
   const stamp = new Date(job.updated_at || job.created_at || 0).getTime();
   return Number.isFinite(stamp) && Date.now() - stamp > 15 * 60 * 1000;
 };
+
+// Picks the Arabic or English wording for the language the page is showing.
+export const t = (ar, en) => (document.documentElement.lang === "en" ? en : ar);
+
+// PDF extraction split words at a ligature ("de fi nite", "the fl uid"). A word
+// that is only a ligature fragment is joined back to its neighbours; a fragment
+// that follows a whole word ("the fi rst") is joined forwards only.
+const LIGATURE_PIECES = new Set(["fi", "fl", "ff", "ffi", "ffl"]);
+const WHOLE_WORDS = new Set(
+  (
+    "a an the this that these those of in on at to is it as by or and but for with from be are was were " +
+    "been being has have had not no so if than then also may can will would should could which when where " +
+    "while per vs its our your their his her we you they me my us him them she he do does did up down out " +
+    "off over under about into onto upon one two three all any some more most less many such both each " +
+    "every other same very just only own too yet still even well after before during between within " +
+    "without via there here what who how why"
+  ).split(" "),
+);
+
+export function repairLigatures(value) {
+  let text = String(value ?? "");
+  if (!text || text.length < 6) return text;
+  for (let pass = 0; pass < 3; pass++) {
+    const parts = text.split(/(\s+)/);
+    let changed = false;
+    for (let i = 2; i < parts.length - 1; i += 2) {
+      const piece = parts[i];
+      if (!LIGATURE_PIECES.has(String(piece).toLowerCase())) continue;
+      const nextWord = parts[i + 2];
+      if (parts[i - 1] !== " " || parts[i + 1] !== " " || !nextWord) continue;
+      if (!/^[A-Za-z]/.test(nextWord)) continue;
+      const prevWord = parts[i - 2] || "";
+      const canJoinBack =
+        /[A-Za-z]$/.test(prevWord) && !WHOLE_WORDS.has(prevWord.toLowerCase().replace(/[^a-z]/g, ""));
+      if (canJoinBack) {
+        parts[i - 2] = `${prevWord}${piece}${nextWord}`;
+        parts[i - 1] = "";
+        parts[i] = "";
+      } else {
+        parts[i] = `${piece}${nextWord}`;
+      }
+      parts[i + 1] = "";
+      parts[i + 2] = "";
+      changed = true;
+    }
+    const next = parts.join("");
+    text = next;
+    if (!changed) break;
+  }
+  return text;
+}

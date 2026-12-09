@@ -1,9 +1,9 @@
 // Lesson practice, past-year questions and the spaced-review queue.
 
 import { db } from "./config.js";
-import { $, esc, optionLabel, state } from "./core.js";
+import { $, esc, optionLabel, repairLigatures, state, t } from "./core.js";
 import { getPersistentLesson, savePersistentLesson } from "./cache.js";
-import { bindFavoriteButtons, cleanBookExplanation } from "./review.js";
+import { bindFavoriteButtons } from "./review.js";
 
 // Wires the answer buttons, the favorite toggle and the note/report editors of
 // every question card inside a container.
@@ -147,38 +147,7 @@ export async function loadQuestions(source, lectureId, targetId) {
         });
         const feedback = card.querySelector(".live-feedback");
         feedback.hidden = false;
-        feedback.innerHTML = `<strong>${saved.is_correct ? "تمت الإجابة بشكل صحيح سابقًا" : "إجابتك السابقة كانت غير صحيحة"}</strong><p>إجابتك: ${"ABCD"[Number(saved.selected_option)]} · الإجابة الصحيحة: ${"ABCD"[Number(saved.correct_option)]}</p>${saved.explanation_excerpt ? `<button type="button" class="reference-toggle" data-reference="${saved.question_id}">عرض التفسير من الكتاب</button>` : ""}<div class="book-reference" hidden></div><small class="saved-answer-label">تم حفظ إجابتك السابقة</small>`;
-        const refBtn = feedback.querySelector("[data-reference]");
-        if (refBtn)
-          refBtn.addEventListener("click", async () => {
-            const box = feedback.querySelector(".book-reference");
-            if (!box.hidden) {
-              box.hidden = true;
-              refBtn.textContent = "عرض التفسير من الكتاب";
-              return;
-            }
-            if (!box.dataset.loaded) {
-              refBtn.disabled = true;
-              const { data, error } = await db.rpc("get_question_book_reference", {
-                p_question_id: saved.question_id,
-              });
-              const r = Array.isArray(data) ? data[0] : data;
-              const explanation = cleanBookExplanation(r?.source_paragraph);
-              if (!error && !explanation) {
-                refBtn.hidden = true;
-                box.dataset.loaded = "1";
-                refBtn.disabled = false;
-                return;
-              }
-              box.textContent = error
-                ? error.message
-                : `${r.book_title || "Book"}${r.source_page ? ` · Page ${r.source_page}` : ""}\n\n${explanation}`;
-              box.dataset.loaded = "1";
-              refBtn.disabled = false;
-            }
-            box.hidden = false;
-            refBtn.textContent = "إخفاء المرجع";
-          });
+        feedback.innerHTML = `<strong>${saved.is_correct ? t("تمت الإجابة بشكل صحيح سابقًا", "Answered correctly before") : t("إجابتك السابقة كانت غير صحيحة", "Your previous answer was wrong")}</strong><p>${t("إجابتك", "Your answer")}: ${"ABCD"[Number(saved.selected_option)]} · ${t("الإجابة الصحيحة", "Correct answer")}: ${"ABCD"[Number(saved.correct_option)]}</p><small class="saved-answer-label">${t("تم حفظ إجابتك السابقة", "Your previous answer is saved")}</small>`;
       });
     }
   }
@@ -243,7 +212,7 @@ export async function loadQuestions(source, lectureId, targetId) {
 
 export function questionCard(q, i, source) {
   const options = Array.isArray(q.options) ? q.options : [];
-  return `<article class="live-question-card" data-question-card="${q.id}" data-lecture-id="${q.lecture_id || ""}" data-source-type="${source}"><div class="question-meta">${source === "practice" ? "LESSON PRACTICE" : "PREVIOUS YEARS"} · ${i + 1}${state.currentUserIsAdmin && q.review_status ? ` · ${esc(q.review_status)}` : ""}</div><h3>${esc(q.question_text)}</h3><div class="live-options">${options.map((o, j) => `<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j, o))}</button>`).join("")}</div><div class="live-feedback" hidden></div>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">تعديل السؤال</button><button type="button" data-admin-delete-question="${q.id}">حذف السؤال</button></div>` : ""}<div class="question-tools"><button type="button" class="tool-icon favorite-toggle" data-favorite="${q.id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
+  return `<article class="live-question-card" data-question-card="${q.id}" data-lecture-id="${q.lecture_id || ""}" data-source-type="${source}"><div class="question-meta">${source === "practice" ? t("تدريب الدرس", "LESSON PRACTICE") : t("السنوات السابقة", "PREVIOUS YEARS")} · ${i + 1}${state.currentUserIsAdmin && q.review_status ? ` · ${esc(q.review_status)}` : ""}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="live-options">${options.map((o, j) => `<button type="button" data-practice-answer data-question="${q.id}" data-option="${j}">${esc(optionLabel(j, repairLigatures(o)))}</button>`).join("")}</div><div class="live-feedback" hidden></div>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-admin-edit-question="${q.id}">تعديل السؤال</button><button type="button" data-admin-delete-question="${q.id}">حذف السؤال</button></div>` : ""}<div class="question-tools"><button type="button" class="tool-icon favorite-toggle" data-favorite="${q.id}" aria-pressed="false" aria-label="إضافة للمفضلة" title="إضافة للمفضلة"><span>♡</span></button><button type="button" class="tool-icon" data-note-toggle="${q.id}" aria-expanded="false" aria-label="إضافة ملاحظة" title="إضافة ملاحظة"><span>✎</span></button><button type="button" class="tool-icon" data-report-toggle="${q.id}" aria-expanded="false" aria-label="الإبلاغ عن مشكلة" title="الإبلاغ عن مشكلة"><span>⚑</span></button><div class="tool-editor note-editor" data-note-editor hidden><textarea rows="2" placeholder="اكتب ملاحظتك على السؤال..."></textarea><button type="button" class="outline-btn" data-save-note="${q.id}">حفظ الملاحظة</button></div><div class="tool-editor report-editor" data-report-editor hidden><textarea rows="2" placeholder="اشرح المشكلة في السؤال..."></textarea><button type="button" class="outline-btn" data-report="${q.id}">إرسال البلاغ</button></div></div></article>`;
 }
 
 export async function answerPractice(questionId, selected, card) {
@@ -265,36 +234,7 @@ export async function answerPractice(questionId, selected, card) {
     if (i === result.correct_option) b.classList.add("is-correct");
     if (i === selected && !result.is_correct) b.classList.add("is-wrong");
   });
-  feedback.innerHTML = `<strong>${result.is_correct ? "Correct answer" : "Incorrect answer"}</strong><p>Correct answer: ${"ABCD"[result.correct_option]}. ${esc(buttons[result.correct_option]?.textContent.slice(3) || "")}</p>${result.explanation_excerpt ? `<button type="button" class="reference-toggle" data-reference="${questionId}">عرض التفسير من الكتاب · View Book Reference</button>` : ""}<div class="book-reference" hidden></div>`;
-  const refBtn = feedback.querySelector("[data-reference]");
-  if (refBtn)
-    refBtn.addEventListener("click", async () => {
-      const box = feedback.querySelector(".book-reference");
-      if (!box.hidden) {
-        box.hidden = true;
-        refBtn.textContent = "عرض التفسير من الكتاب · View Book Reference";
-        return;
-      }
-      if (!box.dataset.loaded) {
-        refBtn.disabled = true;
-        refBtn.textContent = "جارٍ تحميل التفسير...";
-        const { data, error } = await db.rpc("get_question_book_reference", { p_question_id: questionId });
-        refBtn.disabled = false;
-        const r = Array.isArray(data) ? data[0] : data;
-        const explanation = cleanBookExplanation(r?.source_paragraph);
-        if (!error && !explanation) {
-          refBtn.hidden = true;
-          box.dataset.loaded = "1";
-          return;
-        }
-        box.textContent = error
-          ? error.message
-          : `${r.book_title || "Book reference"}${r.source_page ? ` · Page ${r.source_page}` : ""}\n\n${explanation}`;
-        box.dataset.loaded = "1";
-      }
-      box.hidden = false;
-      refBtn.textContent = "إخفاء التفسير";
-    });
+  feedback.innerHTML = `<strong>${result.is_correct ? t("إجابة صحيحة", "Correct answer") : t("إجابة غير صحيحة", "Incorrect answer")}</strong><p>${t("الإجابة الصحيحة", "Correct answer")}: ${"ABCD"[result.correct_option]}. ${esc(buttons[result.correct_option]?.textContent.slice(3) || "")}</p>`;
   state.learningStatsDirty = true;
   // Update the full mistake-question cache immediately. The answer RPC has already
   // persisted the attempt in Supabase; this local update avoids another list fetch.

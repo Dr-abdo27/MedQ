@@ -13,7 +13,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 
 type ParsedTextPage = { page: number | null; text: string };
-type ParsedAnswer = { correct: string; explanation: string; reference: string };
+type ParsedAnswer = { correct: string; explanation: string };
 
 function repairSplitEnglishLigatures(text: string): string {
   // PDF text extraction can expose a ligature as a separate text item, e.g.
@@ -33,7 +33,50 @@ function repairSplitEnglishLigatures(text: string): string {
   ];
   let repaired = text;
   for (const [pattern, replacement] of repairs) repaired = repaired.replace(pattern, replacement);
-  return repaired;
+
+  // Any other word that is only a ligature fragment is joined back to its
+  // neighbours ("a de fi nite region"); after a whole word ("the fi rst") it is
+  // joined forwards only, so normal words are never merged.
+  const ligatures = new Set(['fi', 'fl', 'ff', 'ffi', 'ffl']);
+  const wholeWords = new Set(
+    (
+      'a an the this that these those of in on at to is it as by or and but for with from be are was were ' +
+      'been being has have had not no so if than then also may can will would should could which when where ' +
+      'while per vs its our your their his her we you they me my us him them she he do does did up down out ' +
+      'off over under about into onto upon one two three all any some more most less many such both each ' +
+      'every other same very just only own too yet still even well after before during between within ' +
+      'without via there here what who how why'
+    ).split(' '),
+  );
+  let joined = repaired;
+  for (let pass = 0; pass < 3; pass++) {
+    const parts = joined.split(/(\s+)/);
+    let changed = false;
+    for (let i = 2; i < parts.length - 1; i += 2) {
+      const piece = parts[i];
+      if (!ligatures.has(String(piece).toLowerCase())) continue;
+      const nextWord = parts[i + 2];
+      if (parts[i - 1] !== ' ' || parts[i + 1] !== ' ' || !nextWord) continue;
+      if (!/^[A-Za-z]/.test(nextWord)) continue;
+      const prevWord = parts[i - 2] || '';
+      const joinBack = /[A-Za-z]$/.test(prevWord) && !wholeWords.has(prevWord.toLowerCase().replace(/[^a-z]/g, ''));
+      if (joinBack) {
+        parts[i - 2] = `${prevWord}${piece}${nextWord}`;
+        parts[i - 1] = '';
+        parts[i] = '';
+      } else {
+        parts[i] = `${piece}${nextWord}`;
+      }
+      parts[i + 1] = '';
+      parts[i + 2] = '';
+      changed = true;
+    }
+    const next = parts.join('');
+    const settled = !changed || next === joined;
+    joined = next;
+    if (settled) break;
+  }
+  return joined;
 }
 
 function normalizeLines(text: string): string[] {
@@ -230,11 +273,9 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
     const entries = answerEntries(line);
     if (entries.length) {
       for (const entry of entries) {
-        const refMatch = entry.explanation.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
         const parsed: ParsedAnswer = {
           correct: entry.correct,
           explanation: entry.explanation.replace(/\s*\[?reference\s*:.*/i, '').trim(),
-          reference: refMatch?.[1]?.trim() || '',
         };
         globalAnswerMap.set(entry.number, parsed);
         answerMap.set(`${item.page ?? 'global'}:${entry.number}`, parsed);
@@ -247,8 +288,8 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       const entry = answerMap.get(key) || globalAnswerMap.get(currentAnswer.number);
       if (!entry) continue;
       const refMatch = line.match(/\[?reference\s*:\s*([^\]]+)\]?/i);
-      if (refMatch) entry.reference = refMatch[1].trim();
-      else entry.explanation = `${entry.explanation}${entry.explanation ? ' ' : ''}${line}`.trim();
+      if (!refMatch)
+        entry.explanation = `${entry.explanation}${entry.explanation ? ' ' : ''}${line}`.trim();
     }
   }
 
@@ -273,7 +314,7 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       const line = item.line;
       const localAnswerMatch = line.match(/^\s*(?:(?:correct\s+)?(?:answer|ans\.?|key|option)|correct)\s*[:\-]?\s*(?:is\s+)?[\[(]?([A-D])[\])]?(?:\s*[:.\-]\s*|\s+)?(.*)$/i);
       if (localAnswerMatch) {
-        localAnswer = { correct: localAnswerMatch[1].toUpperCase(), explanation: (localAnswerMatch[2] || '').trim(), reference: '' };
+        localAnswer = { correct: localAnswerMatch[1].toUpperCase(), explanation: (localAnswerMatch[2] || '').trim() };
         continue;
       }
       if (/^\s*explanation\s*[:\-]/i.test(line)) {
@@ -431,7 +472,7 @@ Deno.serve(async (req) => {
         // reader is an additional fallback, not an override of an explicit text key.
         const textAnswer = String(q.answer?.correct || '').toUpperCase();
         if (!/^[ABCD]$/.test(textAnswer) && /^[ABCD]$/.test(visual)) {
-          q.answer = { ...(q.answer || { explanation: '', reference: '' }), correct: visual };
+          q.answer = { ...(q.answer || { explanation: '' }), correct: visual };
         }
       }
       const warnings: string[] = [...(parsed.warnings || [])];
@@ -514,11 +555,10 @@ Deno.serve(async (req) => {
         // Keep only a clearly separate explanation; explanations are optional.
         const optionMarkers=(explanation.match(/(?:^|\s)(?:\([a-e]\)|[a-e][).:\-])\s+/gi)||[]).length;
         if(optionMarkers>=2 || explanation.length>1800) explanation='';
-        const ref=String(q.answer?.reference||'').trim();
         const {data:inserted,error:insertError}=await admin.from('questions').insert({
           lecture_id:Number(lecture.id),question_text:q.question,options:q.options,difficulty:'medium',source_book:book.title,
-          source_page:q.page,source_excerpt:String(q.excerpt||'').slice(0,1800)||null,source_type:job.source_type==='previous_year'?'previous_year':'practice',
-          source_reference:`Imported from ${book.title} | job:${jobId}${ref?` | Reference: ${ref}`:''}`,
+          source_page:q.page,source_type:job.source_type==='previous_year'?'previous_year':'practice',
+          source_reference:`Imported from ${book.title} | job:${jobId}`,
           created_by:authData.user.id,book_id:book.id,explanation_excerpt:explanation||null,status:'pending',review_status:'pending'
         }).select('id').single();
         if(insertError||!inserted) throw new Error(`Question insert failed: ${insertError?.message||'unknown error'}`);

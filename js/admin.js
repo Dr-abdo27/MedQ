@@ -507,7 +507,6 @@ export async function initAdmin() {
       options = [0, 1, 2, 3].map((i) => $(`manualOption${i}`).value.trim()),
       correct_option = Number($("manualCorrect").value),
       explanation_excerpt = $("manualExplanation").value.trim(),
-      source_paragraph = $("manualBookExcerpt").value.trim(),
       source_page = $("manualSourcePage").value ? Number($("manualSourcePage").value) : null;
     if (!lecture_id || !question_text || options.some((x) => !x)) {
       say("manualQuestionMessage", "اختر الدرس واكتب السؤال والاختيارات الأربعة.", true);
@@ -523,7 +522,6 @@ export async function initAdmin() {
         question_text,
         options,
         explanation_excerpt,
-        source_excerpt: source_paragraph || null,
         source_page,
         book_id: $("manualBookSelect").value || null,
         source_type: $("manualQuestionSource").value,
@@ -563,7 +561,6 @@ export async function initAdmin() {
       "manualOption2",
       "manualOption3",
       "manualExplanation",
-      "manualBookExcerpt",
       "manualSourcePage",
     ].forEach((id) => ($(id).value = ""));
   });
@@ -677,7 +674,7 @@ export async function loadPendingQuestions() {
           !Array.isArray(q.options) ||
           q.options.length !== 4 ||
           q.options.some((o) => !String(o || "").trim());
-        return `<article class="live-question-card" data-incomplete-options="${incompleteOptions ? "true" : "false"}"><h3>${esc(q.question_text)}</h3><p>${(q.options || []).map((o, i) => `${"ABCD"[i]}. ${esc(o || "— اختيار ناقص —")}`).join("<br>")}</p><p>Correct option: ${keyLetter(q.correct_option) || "—"} · ${esc(q.difficulty || "")}</p><p>${esc(q.explanation_excerpt || "")}</p>${incompleteOptions ? '<p class="warn-text">السؤال يحتوي على اختيارات ناقصة؛ استكملها قبل الاعتماد.</p>' : ""}${q.source_excerpt ? `<div class="book-reference"><b>دليل المصدر:</b> ${esc(q.source_book || "PDF")}${q.source_page ? ` · Page ${q.source_page}` : ""}<p>${esc(q.source_excerpt)}</p></div>` : '<p class="warn-text">لا يوجد اقتباس مصدر محفوظ؛ لا تعتمد السؤال قبل التحقق منه.</p>'}<small class="muted">${esc(q.source_type || "")} · ${esc(q.source_reference || "")}</small><div><button class="outline-btn" data-pending-edit="${q.id}">استكمال/تعديل</button> <button class="outline-btn" data-review="${q.id}" data-status="approved">اعتماد</button> <button class="outline-btn" data-review="${q.id}" data-status="rejected">رفض</button> <button class="outline-btn" data-pending-delete="${q.id}">حذف</button></div></article>`;
+        return `<article class="live-question-card" data-incomplete-options="${incompleteOptions ? "true" : "false"}"><h3>${esc(q.question_text)}</h3><p>${(q.options || []).map((o, i) => `${"ABCD"[i]}. ${esc(o || "— اختيار ناقص —")}`).join("<br>")}</p><p>Correct option: ${keyLetter(q.correct_option) || "—"} · ${esc(q.difficulty || "")}</p><p>${esc(q.explanation_excerpt || "")}</p>${incompleteOptions ? '<p class="warn-text">السؤال يحتوي على اختيارات ناقصة؛ استكملها قبل الاعتماد.</p>' : ""}<small class="muted">${esc(q.source_type || "")} · ${esc(q.source_reference || "")}</small><div><button class="outline-btn" data-pending-edit="${q.id}">استكمال/تعديل</button> <button class="outline-btn" data-review="${q.id}" data-status="approved">اعتماد</button> <button class="outline-btn" data-review="${q.id}" data-status="rejected">رفض</button> <button class="outline-btn" data-pending-delete="${q.id}">حذف</button></div></article>`;
       })
       .join("");
   root.querySelectorAll("[data-pending-edit]").forEach((b) =>

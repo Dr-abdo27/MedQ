@@ -2,7 +2,7 @@
 
 import { db } from "./config.js";
 import { $, esc, say, state } from "./core.js";
-import { initShell } from "./ui.js";
+import { initShell, refreshNotifications } from "./ui.js";
 import { initAuthGate } from "./auth-gate.js";
 import { fillAdminSubjectSelects, loadCatalog } from "./catalog.js";
 import { loadQuestions, loadSmartReview } from "./practice.js";
@@ -31,6 +31,7 @@ export async function boot() {
     await initProfile();
     await loadStats();
     await loadMistakes();
+    refreshNotifications();
     await loadFavorites();
     await loadExamHistory();
   } catch (e) {
@@ -42,6 +43,7 @@ export async function boot() {
 }
 
 function start() {
+  document.documentElement.dataset.medqBooted = "1";
   if (!db) return;
   initShell();
   initAuthGate();
