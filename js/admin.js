@@ -31,6 +31,62 @@ const optionTexts = (question) =>
 
 const hasIncompleteOptions = (question) => optionTexts(question).some((x) => !x.trim());
 
+// Books loaded for the pickers, so the question editor can relink a question to
+// its source book without another read.
+let bookRowsCache = [];
+
+// A file the extraction function cannot read must never reach the admin as a
+// bare status. The function now answers with its own reason and hint; an older
+// one only returns a status, so its body is read for the reason instead.
+const RAW_SERVER_TEXT = /non-2xx|status code|failed to fetch|networkerror|internal server error|pgrst|postgrest/i;
+
+async function uploadFailureMessage(error, result = null) {
+  let body = result && typeof result === "object" ? result : null;
+  if (!body && error) {
+    try {
+      const parsed = await error?.context?.json();
+      if (parsed && typeof parsed === "object") body = parsed;
+    } catch (_) {
+      body = null;
+    }
+  }
+  const fallbackHint = t(
+    "تأكد أن الملف يحتوي على أسئلة بأربعة اختيارات ومفتاح إجابات.",
+    "Check that the file holds questions with four options and an answer key.",
+  );
+  const reason = String((isEn() ? body?.error_en || body?.error : body?.error || body?.error_en) || "").trim();
+  const hint = String((isEn() ? body?.hint_en || body?.hint : body?.hint || body?.hint_en) || "").trim();
+  // A reason written in the other language, or a raw status, is replaced by the
+  // wording below so the admin always reads the page's own language and never a
+  // server status.
+  const otherLanguage = isEn()
+    ? /[\u0600-\u06FF]/.test(reason) && !/[A-Za-z]/.test(reason)
+    : /[A-Za-z]/.test(reason) && !/[\u0600-\u06FF]/.test(reason);
+  if (reason && !RAW_SERVER_TEXT.test(reason) && !otherLanguage)
+    return [reason, hint || fallbackHint].filter(Boolean).join(" ");
+  const noQuestions = /no questions|no mcq|not found|لم أجد|لم يتم العثور|لا توجد أسئلة/i.test(
+    String(body?.error || body?.message || ""),
+  );
+  return noQuestions
+    ? t(`لم أجد أسئلة في الملف. ${fallbackHint}`, `No questions were found in the file. ${fallbackHint}`)
+    : t(`تعذر قراءة الملف. ${fallbackHint}`, `The file could not be read. ${fallbackHint}`);
+}
+
+// One confirmation line in the panel the admin is working in.
+function announceQuestion(text, areas = {}) {
+  if (areas.list && $("questionsListMessage")) say("questionsListMessage", text);
+  if (areas.queue && $("pendingQuestionsMessage")) say("pendingQuestionsMessage", text);
+}
+
+// The view reports the source book as a label, so it is matched back to the
+// loaded book list by id or by title; no book is touched when neither matches.
+function bookValueFor(question) {
+  const raw = question?.source_book;
+  if (raw === null || raw === undefined || raw === "") return "";
+  const found = bookRowsCache.find((b) => String(b.id) === String(raw) || String(b.title) === String(raw));
+  return found ? String(found.id) : "";
+}
+
 const STATUS_LABELS = {
   pending: ["بانتظار المراجعة", "Pending"],
   approved: ["معتمد", "Approved"],
@@ -59,7 +115,7 @@ function renderUploadedBooks() {
   root.innerHTML = uploadedBooksRows
     .map(
       (row) =>
-        `<article class="live-question-card"><h3>${esc(row.filename)}</h3><p>${esc(row.semesterName)} · ${esc(row.subjectName)} · ${esc(importedQuestionsLabel(row.importedCount))} · ${esc(row.status)}</p><small class="muted">${esc(row.createdAt)}</small><div class="book-delete-actions"><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="preserve" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب فقط", "Delete the book only"))}</button><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="with_questions" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب مع أسئلته", "Delete the book and its questions"))}</button></div></article>`,
+        `<article class="live-question-card"><h3>${esc(row.filename)}</h3><p>${esc(row.semesterName)} · ${esc(row.subjectName)} · ${esc(importedQuestionsLabel(row.importedCount))} · ${esc(row.status)}</p>${row.note ? `<p class="form-note">${esc(row.note)}</p>` : ""}<small class="muted">${esc(row.createdAt)}</small><div class="book-delete-actions"><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="preserve" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب فقط", "Delete the book only"))}</button><button class="outline-btn danger-btn" data-delete-uploaded-book="${esc(row.id)}" data-delete-mode="with_questions" ${row.busy ? `disabled title="${esc(t("المعالجة ما زالت نشطة", "Processing is still running"))}"` : ""}>${esc(t("حذف الكتاب مع أسئلته", "Delete the book and its questions"))}</button></div></article>`,
     )
     .join("");
   root.querySelectorAll("[data-delete-uploaded-book]").forEach((btn) =>
@@ -125,6 +181,11 @@ export async function loadUploadedBooks() {
         .join(isEn() ? ", " : "، ") || t("غير معالج", "not processed");
     const busy = related.some((j) => j.processing_status === "processing" && !isStaleProcessingJob(j));
     const semester = state.semesters.find((x) => String(x.id) === String(book.semester_id));
+    // The reason a file failed is written to the job, so it is shown with the
+    // row instead of staying invisible in a log nobody can open.
+    const note = related
+      .map((j) => String(j.processing_notes || "").trim())
+      .find(Boolean) || "";
     uploadedBooksRows.push({
       id: book.id,
       book,
@@ -133,6 +194,7 @@ export async function loadUploadedBooks() {
       subjectName: subject?.name || t("مادة غير محددة", "No subject"),
       importedCount,
       status,
+      note: note.length > 400 ? `${note.slice(0, 400)}…` : note,
       busy,
       createdAt: localeDate(book.created_at),
     });
@@ -145,6 +207,7 @@ export async function refreshBookAdminViews() {
     .from("books")
     .select("id,title")
     .order("created_at", { ascending: false });
+  bookRowsCache = remainingBooks || [];
   if ($("manualBookSelect"))
     $("manualBookSelect").innerHTML =
       `<option value="">${esc(t("بدون كتاب مرتبط", "No linked book"))}</option>` +
@@ -300,6 +363,7 @@ export async function initAdmin() {
     .from("books")
     .select("id,title")
     .order("created_at", { ascending: false });
+  bookRowsCache = bookRows || [];
   if ($("manualBookSelect"))
     $("manualBookSelect").innerHTML =
       `<option value="">${esc(t("بدون كتاب مرتبط", "No linked book"))}</option>` +
@@ -349,9 +413,10 @@ export async function initAdmin() {
     const id = $("adminStudentSelect").value,
       semester_id = $("adminStudentSemester").value;
     if (!id) {
-      say("adminStudentMessage", t("اختر الطالب.", "Choose the student."), true);
+      say("adminStudentSelectMessage", t("اختر الطالب.", "Choose the student."), true);
       return;
     }
+    say("adminStudentSelectMessage", "");
     const { error } = await db.rpc("admin_assign_student_semester", {
       p_user_id: id,
       p_semester_id: semester_id,
@@ -369,9 +434,10 @@ export async function initAdmin() {
     const subjectId = $("adminSubjectSelect").value,
       semester_id = $("adminSemester").value;
     if (!subjectId) {
-      say("adminCatalogMessage", t("اختر المادة أولًا.", "Choose the subject first."), true);
+      say("adminSubjectSelectMessage", t("اختر المادة أولًا.", "Choose the subject first."), true);
       return;
     }
+    say("adminSubjectSelectMessage", "");
     const { error } = await db.from("subjects").update({ semester_id }).eq("id", subjectId);
     if (error) {
       say("adminCatalogMessage", error.message, true);
@@ -390,9 +456,10 @@ export async function initAdmin() {
         description = $("adminSubjectDescription").value.trim(),
         semester_id = $("adminSemester").value;
       if (!name) {
-        say("adminCatalogMessage", t("اكتب اسم المادة.", "Type the subject name."), true);
+        say("adminSubjectNameMessage", t("اكتب اسم المادة.", "Type the subject name."), true);
         return;
       }
+      say("adminSubjectNameMessage", "");
       createSubjectButton.dataset.busy = "1";
       createSubjectButton.disabled = true;
       try {
@@ -424,17 +491,23 @@ export async function initAdmin() {
       if (createLessonButton.dataset.busy === "1") return;
       const subject_id = $("adminSubjectSelect").value,
         title = $("adminLessonTitle").value.trim();
-      if (!subject_id || !title) {
-        say("adminCatalogMessage", t("اختر المادة واكتب اسم الدرس.", "Choose the subject and type the lesson name."), true);
+      if (!subject_id) {
+        say("adminSubjectSelectMessage", t("اختر المادة أولًا.", "Choose the subject first."), true);
         return;
       }
+      if (!title) {
+        say("adminLessonTitleMessage", t("اكتب اسم الدرس.", "Type the lesson name."), true);
+        return;
+      }
+      say("adminSubjectSelectMessage", "");
+      say("adminLessonTitleMessage", "");
       const chosenSubject = state.subjects.find((x) => String(x.id) === String(subject_id));
       if (
         state.activeAdminSemesterId &&
         String(chosenSubject?.semester_id) !== String(state.activeAdminSemesterId)
       ) {
         say(
-          "adminCatalogMessage",
+          "adminSubjectSelectMessage",
           t(
             "اختر مادة تابعة للسمستر النشط من أعلى الموقع.",
             "Choose a subject that belongs to the active semester selected at the top of the page.",
@@ -610,13 +683,14 @@ export async function initAdmin() {
         const processed = await db.functions.invoke("process-book", {
           body: { job_id: job.data.id, visual_answer_key: visualAnswerKey },
         });
-        if (processed.error)
-          throw new Error(
-            t("فشلت المعالجة: ", "Processing failed: ") +
-              `${processed.data?.error || processed.error.message}. ` +
-              t("راجع سجل طلب المعالجة.", "Check the processing job log."),
-          );
         const result = processed.data || {};
+        // The function reports a file it cannot parse with a normal answer and
+        // success:false; an older one rejects the call. Both are handled here so
+        // the two can ship in any order.
+        if (processed.error || result.success === false) {
+          say("uploadName", await uploadFailureMessage(processed.error, result), true);
+          return;
+        }
         const added = Number(result.generated_count || 0);
         const skipped = Number(result.duplicate_count || 0);
         const autoPublished = publicationMode === "auto";
@@ -627,17 +701,22 @@ export async function initAdmin() {
         $("bookUpload").value = "";
         await loadCatalog();
         fillAdminSubjectSelects();
-        await loadUploadedBooks();
-        await loadAdminStats();
       } catch (error) {
+        const message = String(error?.message || "");
         say(
           "uploadName",
-          error?.message || t("حدث خطأ أثناء رفع ومعالجة الملف.", "Something went wrong while uploading and processing the file."),
+          !message || /non-2xx|status code|failed to fetch|networkerror/i.test(message)
+            ? await uploadFailureMessage(error)
+            : message,
           true,
         );
       } finally {
         uploadBookButton.dataset.busy = "0";
         uploadBookButton.disabled = false;
+        // The uploaded-books list and the counters follow every attempt, so a
+        // failed upload shows up without pressing تحديث القائمة.
+        await loadUploadedBooks();
+        await loadAdminStats();
       }
     });
   }
@@ -737,15 +816,20 @@ export async function initAdmin() {
 }
 
 export async function loadAdminStats() {
+  // The pending card counts the same rows the review queue offers: the same
+  // view, the same semester, and the same rule that keeps a question without a
+  // saved answer out of the queue.
+  let pendingQuery = db
+    .from("admin_question_review")
+    .select("id,options,correct_option")
+    .eq("review_status", "pending");
+  if (state.activeAdminSemesterId) pendingQuery = pendingQuery.eq("semester_id", state.activeAdminSemesterId);
   const requests = await Promise.all([
     // Every account, students and administrators, so the card cannot read 0
     // while the admin accounts exist.
     db.from("user_roles").select("user_id"),
     db.from("questions").select("id", { count: "exact", head: true }).eq("review_status", "approved"),
-    // Pending questions are counted without the ones that still have an empty
-    // option: those never reach the review queue, so counting them here would
-    // promise reviews that the queue does not offer.
-    db.from("questions").select("id,options").eq("review_status", "pending"),
+    pendingQuery,
     db.from("books").select("id", { count: "exact", head: true }),
   ]);
   const accountIds = new Set((requests[0].data || []).map((row) => row.user_id));
@@ -955,24 +1039,56 @@ function bindPendingActions(root) {
         return;
       }
       pendingRows = pendingRows.filter((row) => String(row.id) !== String(id));
+      if (questionRows.some((row) => String(row.id) === String(id)))
+        questionRows = questionRows.map((row) =>
+          String(row.id) === String(id) ? { ...row, review_status: b.dataset.status } : row,
+        );
       renderPendingQuestions();
+      refreshQuestionListIfLoaded();
+      await loadAdminStats();
+      announceQuestion(
+        b.dataset.status === "approved"
+          ? t("تم اعتماد السؤال.", "The question was approved.")
+          : t("تم رفض السؤال.", "The question was rejected."),
+        { list: true, queue: true },
+      );
     }),
   );
   root.querySelectorAll("[data-pending-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
-      if (!confirm(t("حذف السؤال نهائيًا؟", "Delete the question permanently?"))) return;
-      const id = b.dataset.pendingDelete;
-      const { error } = await db.from("questions").delete().eq("id", id);
-      if (error) {
-        alert(error.message);
-        return;
-      }
-      pendingRows = pendingRows.filter((row) => String(row.id) !== String(id));
-      questionRows = questionRows.filter((row) => String(row.id) !== String(id));
-      renderPendingQuestions();
-      renderQuestionRows();
+      if (await deleteQuestionById(b.dataset.pendingDelete))
+        announceQuestion(t("تم حذف السؤال.", "The question was deleted."), { list: true, queue: true });
     }),
   );
+}
+
+// Deleting a question is the same action from the list, the review queue and
+// the editor: one confirmation, one delete, then every list on the screen
+// follows and the pending card is counted again.
+async function deleteQuestionById(id) {
+  const question =
+    questionRows.find((row) => String(row.id) === String(id)) ||
+    pendingRows.find((row) => String(row.id) === String(id));
+  const text = String(question?.question_text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const preview = text.length > 140 ? `${text.slice(0, 140)}…` : text;
+  const prompt = t(
+    `حذف السؤال نهائيًا؟${preview ? `\n\n${preview}` : ""}\n\nسيُحذف معه مفتاح الإجابة وسجلات المحاولات والمفضلة المرتبطة به. لا يمكن التراجع.`,
+    `Delete this question permanently?${preview ? `\n\n${preview}` : ""}\n\nIts answer key, and the attempts and favorites tied to it, are deleted with it. This cannot be undone.`,
+  );
+  if (!confirm(prompt)) return false;
+  const { error } = await db.from("questions").delete().eq("id", id);
+  if (error) {
+    announceQuestion(error.message, { list: true, queue: true });
+    return false;
+  }
+  questionRows = questionRows.filter((row) => String(row.id) !== String(id));
+  pendingRows = pendingRows.filter((row) => String(row.id) !== String(id));
+  refreshQuestionListIfLoaded();
+  renderPendingQuestions();
+  await loadAdminStats();
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -981,6 +1097,9 @@ function bindPendingActions(root) {
 // ---------------------------------------------------------------------------
 
 let editingQuestionId = null;
+// What the row already had, so a field the editor could not fill in (a column
+// the list does not read) is never written back empty.
+let editingOriginal = null;
 
 export function openQuestionEditor(question, options = {}) {
   const modal = $("questionEditModal");
@@ -993,6 +1112,40 @@ export function openQuestionEditor(question, options = {}) {
     const input = $(`editOption${i}`);
     if (input) input.value = value;
   });
+  // The editor moves a question too: lesson, type, source book and page.
+  const lessonSelect = $("editQuestionLesson");
+  if (lessonSelect) {
+    lessonSelect.innerHTML =
+      `<option value="">${esc(t("اختر الدرس", "Choose a lesson"))}</option>` +
+      state.lectures
+        .map(
+          (l) =>
+            `<option value="${esc(l.id)}">${esc(
+              state.subjects.find((x) => String(x.id) === String(l.subject_id))?.name || "",
+            )} · ${esc(l.title)}</option>`,
+        )
+        .join("");
+    lessonSelect.value = question.lecture_id != null ? String(question.lecture_id) : "";
+  }
+  if ($("editQuestionType"))
+    $("editQuestionType").value =
+      String(question.source_type || "") === "previous_year" ? "previous_year" : "practice";
+  const bookSelect = $("editQuestionBook");
+  if (bookSelect) {
+    bookSelect.innerHTML =
+      `<option value="">${esc(t("بدون كتاب مرتبط", "No linked book"))}</option>` +
+      bookRowsCache.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join("");
+    bookSelect.value = bookValueFor(question);
+  }
+  if ($("editQuestionPage"))
+    $("editQuestionPage").value = question.source_page != null ? String(question.source_page) : "";
+  // Only a field the admin actually changes is written back on save.
+  editingOriginal = {
+    lecture_id: question.lecture_id != null ? String(question.lecture_id) : "",
+    source_type: String(question.source_type || "") === "previous_year" ? "previous_year" : "practice",
+    source_page: question.source_page != null ? String(question.source_page) : "",
+    book: bookSelect?.value || "",
+  };
   $("editCorrectOption").value = keyLetter(question.correct_option) || "";
   $("editDifficulty").value = ["easy", "medium", "hard"].includes(String(question.difficulty))
     ? question.difficulty
@@ -1042,16 +1195,27 @@ async function saveQuestionEditor() {
   const correct = $("editCorrectOption").value;
   const difficulty = $("editDifficulty").value;
   const explanation = $("editExplanation").value.trim();
+  const lecture_id = $("editQuestionLesson")?.value || "";
+  const source_type = $("editQuestionType")?.value === "previous_year" ? "previous_year" : "practice";
+  const bookValue = $("editQuestionBook")?.value ?? editingOriginal?.book ?? "";
+  const pageText = String($("editQuestionPage")?.value || "").trim();
+  const source_page = pageText ? Number(pageText) : null;
   if (!question_text) {
     say("questionEditMessage", t("اكتب نص السؤال أولًا.", "Type the question text first."), true);
     return;
   }
   button.disabled = true;
   try {
-    const { error } = await db
-      .from("questions")
-      .update({ question_text, options, difficulty, explanation_excerpt: explanation })
-      .eq("id", id);
+    const patch = { question_text, options, difficulty, explanation_excerpt: explanation };
+    // Lesson, type, book and page are written only when the admin changed them,
+    // so a question keeps the lesson, book and page it already had.
+    if (editingOriginal) {
+      if (lecture_id && lecture_id !== editingOriginal.lecture_id) patch.lecture_id = lecture_id;
+      if (source_type !== editingOriginal.source_type) patch.source_type = source_type;
+      if (pageText !== editingOriginal.source_page) patch.source_page = source_page;
+      if (bookValue !== editingOriginal.book) patch.book_id = bookValue || null;
+    }
+    const { error } = await db.from("questions").update(patch).eq("id", id);
     if (error) {
       say("questionEditMessage", error.message, true);
       return;
@@ -1080,16 +1244,25 @@ async function saveQuestionEditor() {
         return;
       }
     }
-    applyQuestionEdit({
+    const wasInQueue = pendingRows.some((row) => String(row.id) === String(id));
+    const wasInList = questionRows.some((row) => String(row.id) === String(id));
+    const updated = {
       id,
       question_text,
       options,
       correct_option: correct ? "ABCD".indexOf(correct) : null,
       difficulty,
       explanation_excerpt: explanation,
-    });
-    say("questionEditMessage", t("تم حفظ التعديلات.", "Changes saved."));
-    setTimeout(closeQuestionEditor, 900);
+    };
+    if (patch.lecture_id !== undefined) updated.lecture_id = lecture_id;
+    if (patch.source_type !== undefined) updated.source_type = source_type;
+    if (patch.source_page !== undefined) updated.source_page = source_page;
+    applyQuestionEdit(updated);
+    const saved = t("تم حفظ التعديلات.", "Changes saved.");
+    say("questionEditMessage", saved);
+    announceQuestion(saved, { list: wasInList, queue: wasInQueue });
+    await loadAdminStats();
+    setTimeout(closeQuestionEditor, 1400);
   } finally {
     button.disabled = false;
   }
@@ -1104,7 +1277,9 @@ function applyQuestionEdit(updated) {
   }
   const index = pendingRows.findIndex((row) => String(row.id) === String(updated.id));
   if (index >= 0) {
-    if (hasIncompleteOptions(updated)) pendingRows.splice(index, 1);
+    // A question that lost an option or its saved answer can no longer be
+    // approved, so it leaves the queue and the "approve all" count with it.
+    if (hasIncompleteOptions(updated) || !keyLetter(updated.correct_option)) pendingRows.splice(index, 1);
     else pendingRows[index] = { ...pendingRows[index], ...updated };
     renderPendingQuestions();
   }
@@ -1117,6 +1292,19 @@ function setupQuestionEditor() {
   $("saveQuestionEdit")?.addEventListener("click", saveQuestionEditor);
   $("cancelQuestionEdit")?.addEventListener("click", closeQuestionEditor);
   $("closeQuestionEdit")?.addEventListener("click", closeQuestionEditor);
+  $("deleteQuestionEdit")?.addEventListener("click", async () => {
+    const id = editingQuestionId;
+    if (!id) return;
+    const button = $("deleteQuestionEdit");
+    const wasInQueue = pendingRows.some((row) => String(row.id) === String(id));
+    const wasInList = questionRows.some((row) => String(row.id) === String(id));
+    if (button) button.disabled = true;
+    const deleted = await deleteQuestionById(id);
+    if (button) button.disabled = false;
+    if (!deleted) return;
+    closeQuestionEditor();
+    announceQuestion(t("تم حذف السؤال.", "The question was deleted."), { list: wasInList, queue: wasInQueue });
+  });
   $("questionEditModal")?.addEventListener("click", (event) => {
     if (event.target === $("questionEditModal")) closeQuestionEditor();
   });
@@ -1134,6 +1322,13 @@ function setupQuestionEditor() {
 const QUESTION_PAGE_SIZE = 200;
 let questionRows = [];
 let questionRowsCapped = false;
+let questionListLoaded = false;
+
+// The list redraws only after it has been loaded once, so a decision taken in
+// the review queue never replaces its "load the list" hint with an empty state.
+function refreshQuestionListIfLoaded() {
+  if (questionListLoaded) renderQuestionRows();
+}
 
 function questionRowHtml(q) {
   const options = optionTexts(q);
@@ -1146,7 +1341,7 @@ function questionRowHtml(q) {
       (o, i) =>
         `<div class="admin-option${answer === "ABCD"[i] ? " is-correct" : ""}">${"ABCD"[i]}. ${esc(o ? repairLigatures(o) : t("— اختيار ناقص —", "— missing option —"))}</div>`,
     )
-    .join("")}</div><p class="admin-question-answer">${esc(t("الإجابة الصحيحة", "Correct answer"))}: ${answer ? `<b>${answer}</b>` : `<span class="warn-text">${esc(t("لا توجد إجابة محفوظة بعد", "No correct answer saved yet"))}</span>`}</p>${incomplete ? `<p class="warn-text">${esc(t("اختيارات ناقصة: لا يمكن اعتماد السؤال قبل استكمالها.", "Incomplete options: the question cannot be approved until they are filled."))}</p>` : ""}<div class="admin-row-actions"><button type="button" class="outline-btn" data-edit-question="${esc(q.id)}">${esc(t("تعديل", "Edit"))}</button></div></article>`;
+    .join("")}</div><p class="admin-question-answer">${esc(t("الإجابة الصحيحة", "Correct answer"))}: ${answer ? `<b>${answer}</b>` : `<span class="warn-text">${esc(t("لا توجد إجابة محفوظة بعد", "No correct answer saved yet"))}</span>`}</p>${incomplete ? `<p class="warn-text">${esc(t("اختيارات ناقصة: لا يمكن اعتماد السؤال قبل استكمالها.", "Incomplete options: the question cannot be approved until they are filled."))}</p>` : ""}<div class="admin-row-actions"><button type="button" class="outline-btn" data-edit-question="${esc(q.id)}">${esc(t("تعديل", "Edit"))}</button><button type="button" class="outline-btn danger-btn" data-admin-delete-question="${esc(q.id)}">${esc(t("حذف", "Delete"))}</button></div></article>`;
 }
 
 function renderQuestionRows() {
@@ -1180,6 +1375,16 @@ function renderQuestionRows() {
     btn.addEventListener("click", () => {
       const row = questionRows.find((x) => String(x.id) === String(btn.dataset.editQuestion));
       if (row) openQuestionEditor(row);
+    }),
+  );
+  root.querySelectorAll("[data-admin-delete-question]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const wasInQueue = pendingRows.some((row) => String(row.id) === String(btn.dataset.adminDeleteQuestion));
+      btn.disabled = true;
+      const deleted = await deleteQuestionById(btn.dataset.adminDeleteQuestion);
+      btn.disabled = false;
+      if (deleted)
+        announceQuestion(t("تم حذف السؤال.", "The question was deleted."), { list: true, queue: wasInQueue });
     }),
   );
 }
@@ -1228,6 +1433,7 @@ export async function loadQuestionList() {
   }
   questionRows = data || [];
   questionRowsCapped = questionRows.length === QUESTION_PAGE_SIZE;
+  questionListLoaded = true;
   renderQuestionRows();
 }
 

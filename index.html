@@ -602,7 +602,10 @@
                 </select></label
               ><label
                 ><span data-i18n="subjectNameLabel">اسم المادة</span
-                ><input id="adminSubjectName" placeholder="Anatomy" /></label
+                ><input id="adminSubjectName" placeholder="Anatomy" /><small
+                  class="form-note"
+                  id="adminSubjectNameMessage"
+                  role="status"></small></label
               ><label
                 ><span data-i18n="subjectDescriptionLabel">وصف المادة</span
                 ><input id="adminSubjectDescription" placeholder="Subject description"
@@ -615,11 +618,14 @@
                 ><span data-i18n="currentSubjectLabel">المادة الحالية</span
                 ><select id="adminSubjectSelect">
                   <option value="">اختر المادة</option>
-                </select></label
+                </select><small class="form-note" id="adminSubjectSelectMessage" role="status"></small></label
               ><label
                 ><span data-i18n="lessonNameLabel">اسم الدرس</span
-                ><input id="adminLessonTitle" placeholder="Upper Limb"
-              /></label>
+                ><input id="adminLessonTitle" placeholder="Upper Limb" /><small
+                  class="form-note"
+                  id="adminLessonTitleMessage"
+                  role="status"></small
+              ></label>
             </div>
             <button class="outline-btn" id="assignSubjectSemester" data-i18n="assignSubjectSemesterBtn">
               إسناد المادة للسمستر المحدد</button
@@ -632,7 +638,7 @@
               <label
                 ><span data-i18n="studentLabel">الطالب</span><select id="adminStudentSelect">
                   <option value="">اختر الطالب</option>
-                </select></label
+                </select><small class="form-note" id="adminStudentSelectMessage" role="status"></small></label
               ><label
                 ><span data-i18n="newSemesterLabel">السمستر الجديد</span><select id="adminStudentSemester">
                   <option value="1">Semester 1</option>
@@ -699,18 +705,18 @@
                 id="bookTargetCount"
                 value="500"
               /><label
-                ><span data-i18n="pdfFileLabel">ملف PDF</span
-                ><input type="file" id="bookUpload" accept="application/pdf"
+                ><span data-i18n="pdfFileLabel">ملف الأسئلة (PDF أو DOCX)</span
+                ><input type="file" id="bookUpload" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               /></label>
             </div>
             <button class="primary" id="uploadBookButton" data-i18n="uploadPdfBtn">
-              رفع PDF ومعالجة الأسئلة
+              رفع الملف ومعالجة الأسئلة
             </button>
             <p id="uploadName" class="form-note"></p>
             <p class="muted" data-i18n="uploadPanelNote">
               ارفع ملف PDF يحتوي على أسئلة MCQ جاهزة واختياراتها ومفتاح الإجابات (يمكن أن يكون مفتاح الإجابات
-              في نهاية الملف). سيتم استخراج الأسئلة الموجودة فقط دون توليد أسئلة جديدة. الملفات النصية PDF فقط
-              حاليًا، والحد الأقصى 20MB. اختر هل تنتظر الأسئلة مراجعة الأدمن أم يُنشر تلقائيًا السؤال المكتمل
+              في نهاية الملف). سيتم استخراج الأسئلة الموجودة فقط دون توليد أسئلة جديدة. الملفات النصية PDF أو
+              DOCX فقط، والحد الأقصى 20MB. اختر هل تنتظر الأسئلة مراجعة الأدمن أم يُنشر تلقائيًا السؤال المكتمل
               الذي يحتوي على السؤال والاختيارات والإجابة الصحيحة.
             </p>
           </section>
@@ -871,6 +877,7 @@
                   اختر السمستر ثم اضغط عرض الأسئلة لتحميل أول صفحة من الأسئلة.
                 </p>
               </div>
+              <p class="form-note" id="questionsListMessage" role="status"></p>
             </div>
           </details>
           <div class="content-grid">
@@ -900,6 +907,7 @@
                 تحميل الأسئلة المعلقة
               </button>
               <div id="pendingQuestions"></div>
+              <p class="form-note" id="pendingQuestionsMessage" role="status"></p>
               <hr />
               <button class="outline-btn full" id="loadQuestionReports" data-i18n="showReportsBtn">
                 عرض بلاغات الطلاب
@@ -988,12 +996,36 @@
             ><span data-i18n="explanationLabel">الشرح (بالإنجليزية)</span
             ><textarea id="editExplanation" rows="3" dir="ltr"></textarea>
           </label>
+          <div class="form-grid">
+            <label
+              ><span data-i18n="lessonLabel">الدرس</span
+              ><select id="editQuestionLesson">
+                <option value="">اختر الدرس</option>
+              </select></label
+            ><label
+              ><span data-i18n="questionTypeShort">نوع السؤال</span
+              ><select id="editQuestionType">
+                <option value="practice" data-i18n="practiceShort">تدريب</option>
+                <option value="previous_year" data-i18n="pastShort">سنوات سابقة</option>
+              </select></label
+            ><label
+              ><span data-i18n="sourceBookLabel">الكتاب المصدر</span
+              ><select id="editQuestionBook">
+                <option value="">بدون كتاب مرتبط</option>
+              </select></label
+            ><label
+              ><span data-i18n="sourcePageLabel">رقم صفحة الكتاب</span
+              ><input id="editQuestionPage" type="number" min="1"
+            /></label>
+          </div>
           <p class="form-note" id="questionEditMessage" role="status"></p>
           <div class="practice-actions">
             <button class="primary" type="button" id="saveQuestionEdit" data-i18n="saveQuestionBtn">
               حفظ التعديلات</button
             ><button class="outline-btn" type="button" id="cancelQuestionEdit" data-i18n="cancelBtn">
-              إلغاء
+              إلغاء</button
+            ><button class="outline-btn" type="button" id="deleteQuestionEdit" data-i18n="deleteQuestionBtn">
+              حذف السؤال
             </button>
           </div>
         </div>

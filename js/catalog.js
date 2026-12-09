@@ -218,7 +218,7 @@ export function fillAdminSubjectSelects() {
   const opts =
     '<option value="">اختر المادة</option>' +
     adminSubjects
-      .map((x) => `<option value="${x.id}">${esc(x.name)} · S${x.semester_id || ""}</option>`)
+      .map((x) => `<option value="${x.id}">${esc(x.name)}</option>`)
       .join("");
   if ($("adminSubjectSelect")) $("adminSubjectSelect").innerHTML = opts;
   if (state.activeAdminSemesterId && $("adminSemester"))

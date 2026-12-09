@@ -12,6 +12,59 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 });
 
+// A processing problem the admin can act on. It is answered as a normal
+// response (HTTP 200, success:false) so the admin form can show the reason and
+// the hint instead of a bare "Edge Function returned a non-2xx status code".
+class ProcessingError extends Error {
+  code: string;
+  en: string;
+  hintAr: string;
+  hintEn: string;
+  details: string[];
+  constructor(code: string, ar: string, en: string, hintAr = '', hintEn = '', details: string[] = []) {
+    super(ar);
+    this.name = 'ProcessingError';
+    this.code = code;
+    this.en = en;
+    this.hintAr = hintAr;
+    this.hintEn = hintEn;
+    this.details = details;
+  }
+}
+
+type FailureBody = {
+  success: false;
+  status: 'failed';
+  error_code: string;
+  error: string;
+  error_en: string;
+  hint: string;
+  hint_en: string;
+  generated_count: number;
+  duplicate_count: number;
+  warnings: string[];
+};
+
+const failureBody = (
+  code: string,
+  ar: string,
+  en: string,
+  hintAr = '',
+  hintEn = '',
+  warnings: string[] = [],
+): FailureBody => ({
+  success: false,
+  status: 'failed',
+  error_code: code,
+  error: ar,
+  error_en: en,
+  hint: hintAr,
+  hint_en: hintEn,
+  generated_count: 0,
+  duplicate_count: 0,
+  warnings,
+});
+
 type ParsedTextPage = { page: number | null; text: string };
 type ParsedAnswer = { correct: string; explanation: string };
 
@@ -318,12 +371,49 @@ function splitInlineOptions(line: string): { stem: string; options: Array<{ key:
   return { stem: line.slice(0, chain[0].start).trim(), options };
 }
 
+// A scan can merge a fragment of the answer-key table or a page margin into the
+// end of an option line ("... increase movements mw 1OO@O |"). Those fragments
+// are symbols and OCR debris, not text: cut the tail at the first junk token.
+// "@", "®", "|" and friends never appear in question text; "=", "/" and "\"
+// do ("Hb 12 g/dL", "PaO2 < 60"), so those only count when the token is mostly
+// symbols.
+const JUNK_CHAR = /[@®©«»|]/;
+
+function isJunkToken(token: string): boolean {
+  const value = token.trim();
+  if (!value) return true;
+  if (JUNK_CHAR.test(value)) return true;
+  if (/^[\p{P}\p{S}]+$/u.test(value)) return true;
+  if (!/[\p{L}\p{N}]/u.test(value)) return true;
+  if (readableRatio(value) < 0.6) return true;
+  const soft = (value.match(/[=~^\\\/]/g) || []).length;
+  if (soft && soft / value.length > 0.5) return true;
+  return false;
+}
+
+function cutTrailingJunk(text: string): string {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!value) return '';
+  const tokens = value.split(' ');
+  let end = tokens.length;
+  while (end > 0 && isJunkToken(tokens[end - 1])) end--;
+  if (end === tokens.length) return value;
+  // A short vowel-less token glued to the removed debris is page-margin noise
+  // too ("mw", "Th"), never a word that ends an option.
+  while (end > 1) {
+    const token = tokens[end - 1];
+    if (/^[A-Za-z]{1,3}$/.test(token) && !/[aeiouyAEIOUY]/.test(token)) end--;
+    else break;
+  }
+  return tokens.slice(0, end).join(' ').trim();
+}
+
 const OPTION_ORDER = ['A', 'B', 'C', 'D'];
 
 // An option must read as text. A run of symbols or OCR garbage is dropped and
 // the option is stored empty instead of storing junk.
 function usableOptionText(text: string): string {
-  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  const value = cutTrailingJunk(String(text || '').replace(/\s+/g, ' ').trim());
   if (!value) return '';
   // Short answers are legitimate options ("C1", "T1", "A"), so only a value
   // with no letter at all, or with stray symbols, is rejected as junk.
@@ -542,7 +632,7 @@ function parseReadyMcqs(pages: ParsedTextPage[]) {
       }
     }
 
-    const question = questionParts.join(' ').replace(/\s+/g, ' ').trim();
+    const question = cutTrailingJunk(questionParts.join(' ').replace(/\s+/g, ' ').trim());
     const hasExtraOptions = [...assigned].some(key => !OPTION_ORDER.includes(key));
     const optionTexts = OPTION_ORDER.map(key => String(options[key] || '').trim());
     const completeOptions = !hasExtraOptions && optionTexts.every(text => text.length > 0);
@@ -613,7 +703,13 @@ Deno.serve(async (req) => {
       job.processing_status = 'failed';
     }
     if (job.upload_scope === 'single_lesson' && !job.lecture_id) {
-      throw new Error('هذا الملف محدد لدرس واحد لكن لم يتم حفظ رقم الدرس. احذف سجل الرفع أو ارفع الملف مرة أخرى بعد اختيار الدرس.');
+      throw new ProcessingError(
+        'lesson_missing',
+        'هذا الملف محدد لدرس واحد لكن لم يتم حفظ رقم الدرس. احذف سجل الرفع أو ارفع الملف مرة أخرى بعد اختيار الدرس.',
+        'This file is set to a single lesson but the lesson was not saved. Delete the upload record or upload the file again after choosing the lesson.',
+        'اختر الدرس من قائمة الرفع قبل رفع الملف، أو اختر نطاق المادة كلها.',
+        'Choose the lesson in the upload form before uploading, or choose the whole subject.',
+      );
     }
 
     const { data: claimedJob, error: claimError } = await admin.from('book_upload_jobs')
@@ -647,11 +743,35 @@ Deno.serve(async (req) => {
       }
       lectures = [systemLecture];
     }
-    if (!lectures.length) throw new Error('لا توجد دروس في المادة المختارة. أضف الدروس أولًا ثم ارفع الكتاب.');
+    if (!lectures.length) {
+      throw new ProcessingError(
+        'no_lessons',
+        'لا توجد دروس في المادة المختارة. أضف الدروس أولًا ثم ارفع الكتاب.',
+        'The chosen subject has no lessons. Add the lessons first, then upload the book.',
+        'افتح قسم المواد والدروس وأضف درسًا واحدًا على الأقل للمادة، ثم ارفع الملف مرة أخرى.',
+        'Open Subjects & Lessons, add at least one lesson to the subject, then upload the file again.',
+      );
+    }
 
     const { data: sourceFile, error: downloadError } = await admin.storage.from('medq-books').download(job.file_path);
-    if (downloadError || !sourceFile) throw new Error(`تعذر تنزيل الملف من التخزين: ${downloadError?.message || 'unknown error'}`);
-    if (sourceFile.size > 20 * 1024 * 1024) throw new Error('حجم الملف أكبر من 20MB لهذه المعالجة. قسّم الملف إلى أجزاء أصغر ثم ارفعها.');
+    if (downloadError || !sourceFile) {
+      throw new ProcessingError(
+        'file_download_failed',
+        `تعذر تنزيل الملف من التخزين: ${downloadError?.message || 'unknown error'}`,
+        `The file could not be downloaded from storage: ${downloadError?.message || 'unknown error'}`,
+        'احذف سجل الرفع وارفع الملف مرة أخرى.',
+        'Delete the upload record and upload the file again.',
+      );
+    }
+    if (sourceFile.size > 20 * 1024 * 1024) {
+      throw new ProcessingError(
+        'file_too_large',
+        'حجم الملف أكبر من 20MB لهذه المعالجة. قسّم الملف إلى أجزاء أصغر ثم ارفعها.',
+        'The file is larger than 20MB for this processing. Split it into smaller parts and upload them.',
+        'اقسم الملف إلى أجزاء أقل من 20 ميجابايت وارفع كل جزء لوحده.',
+        'Split the file into parts under 20MB and upload each part on its own.',
+      );
+    }
     const bytes = new Uint8Array(await sourceFile.arrayBuffer());
     const fileName = String(book.original_filename || book.title || job.file_path || '').toLowerCase();
     const extension = fileName.split('.').pop() || '';
@@ -660,21 +780,65 @@ Deno.serve(async (req) => {
     if (job.import_mode === 'extract') {
       let pages: ParsedTextPage[];
       if (extension === 'pdf') {
-        pages = await readPdfPages(bytes);
+        try {
+          pages = await readPdfPages(bytes);
+        } catch {
+          throw new ProcessingError(
+            'file_unreadable',
+            'لم أستطع قراءة ملف الـ PDF. الملف تالف أو محمي بكلمة سر أو لم يكتمل رفعه.',
+            'The PDF could not be read. It is damaged, password-protected or was not uploaded completely.',
+            'نزّل الملف من المصدر تاني وارفعه من جديد، وشيل أي حماية بكلمة سر قبل الرفع.',
+            'Download the file again from its source and upload it once more, and remove any password protection before uploading.',
+          );
+        }
         const selectableTextLength = pages.reduce((sum, page) => sum + page.text.replace(/\s/g, '').length, 0);
-        if (selectableTextLength < 30) throw new Error('ملف PDF مصوّر ولا يحتوي على نص قابل للاستخراج. هذا الإصدار يعمل دون ذكاء اصطناعي ويحتاج PDF نصيًا قابلًا للتحديد والنسخ.');
+        if (selectableTextLength < 30) {
+          throw new ProcessingError(
+            'no_selectable_text',
+            'ملف PDF مصوّر ولا يحتوي على نص قابل للاستخراج. هذا الإصدار يعمل دون ذكاء اصطناعي ويحتاج PDF نصيًا قابلًا للتحديد والنسخ.',
+            'This PDF is a scan without selectable text. This version works without AI and needs a text PDF you can select and copy.',
+            'لو الملف صور أو سكانر، حوّله إلى PDF نصي (Searchable PDF) أو ارفعه بصيغة DOCX.',
+            'If the file is images or a scan, convert it to a searchable text PDF, or upload it as DOCX.',
+          );
+        }
       } else if (extension === 'docx') {
-        pages = await readDocxText(bytes);
+        try {
+          pages = await readDocxText(bytes);
+        } catch {
+          throw new ProcessingError(
+            'file_unreadable',
+            'لم أستطع قراءة ملف Word. الملف تالف أو محمي بكلمة سر أو لم يكتمل رفعه.',
+            'The Word file could not be read. It is damaged, password-protected or was not uploaded completely.',
+            'افتح الملف في Word واحفظه بصيغة DOCX من جديد، وشيل أي حماية بكلمة سر، ثم ارفعه.',
+            'Open the file in Word, save it again as DOCX, remove any password protection, then upload it.',
+          );
+        }
       } else if (extension === 'doc') {
-        throw new Error('صيغة DOC القديمة غير مدعومة مباشرة. افتح الملف في Word واحفظه بصيغة DOCX ثم ارفعه مرة أخرى.');
+        throw new ProcessingError(
+          'unsupported_file_type',
+          'صيغة DOC القديمة غير مدعومة مباشرة. افتح الملف في Word واحفظه بصيغة DOCX ثم ارفعه مرة أخرى.',
+          'The old DOC format is not supported. Open the file in Word, save it as DOCX and upload it again.',
+          'في Word: ملف > حفظ باسم > Word Document (*.docx).',
+          'In Word: File > Save As > Word Document (*.docx).',
+        );
       } else {
-        throw new Error('نوع الملف غير مدعوم. الصيغ المدعومة: PDF النصي وDOCX فقط.');
+        throw new ProcessingError(
+          'unsupported_file_type',
+          'نوع الملف غير مدعوم. الصيغ المدعومة: PDF النصي وDOCX فقط.',
+          'This file type is not supported. Supported types: text PDF and DOCX only.',
+          'ارفع الملف بصيغة PDF نصي أو DOCX.',
+          'Upload the file as a text PDF or a DOCX.',
+        );
       }
       // Deterministic local extraction only: no AI service, external model, or API key.
       const parsed = parseReadyMcqs(pages);
       // Optional answers detected from blue filled bubbles by the browser's local PDF renderer.
       // Never guess: accept only A-D values and only when the visual reader reports a unique mark.
       for (const q of parsed.questions as any[]) {
+        // The bubble table is keyed by the printed question number, so a
+        // question whose number could not be read reliably must not take a
+        // bubble answer: it would wear another question's answer.
+        if (q.numberTrusted === false) continue;
         const visual = String(visualAnswerKey[String(q.number)] || '').toUpperCase();
         // Preserve the established text-based answer-key parser. The visual bubble
         // reader is an additional fallback, not an override of an explicit text key.
@@ -684,7 +848,15 @@ Deno.serve(async (req) => {
         }
       }
       const warnings: string[] = [...(parsed.warnings || [])];
-      if (!parsed.questions.length) throw new Error('لم يتم التعرف على أسئلة في الملف. جرّب أن يكون كل سؤال في سطر مستقل، والاختيارات في أسطر تبدأ بـ A) أو A. أو (A)، ثم B وC وD.');
+      if (!parsed.questions.length) {
+        throw new ProcessingError(
+          'no_questions_found',
+          'لم أجد أي سؤال في الملف.',
+          'No questions were found in this file.',
+          'اتأكد إن كل سؤال مكتوب كنص (مش صورة)، وفيه ٤ اختيارات ومفتاح إجابات، والسؤال وكل اختيار في سطر لوحده يبدأ بـ A) أو A. أو (A).',
+          'Check that every question is real text (not an image), that it has four options and an answer key, and that the question and each option sit on their own line starting with A), A. or (A).',
+        );
+      }
       const allowed = lectures || [];
       // Import question text independently from answer-key recognition.
       // A missing/unclear answer must not discard an otherwise complete MCQ.
@@ -791,18 +963,49 @@ Deno.serve(async (req) => {
         insertedCount++;
         if(normalized) knownQuestions.set(normalized,Number(inserted.id));
       }
-      if(!insertedCount && !duplicateCount) throw new Error(`لم يتم استيراد أي سؤال مكتمل النص والاختيارات. ${warnings.slice(0,12).join(' | ')}`);
+      if(!insertedCount && !duplicateCount) {
+        throw new ProcessingError(
+          'no_importable_questions',
+          'لقيت أسئلة في الملف بس مفيش سؤال منهم مكتمل: النص أو الاختيارات الأربعة ناقصة أو مش مقروءة.',
+          'The file contains questions, but none of them is complete: the question text or its four options are missing or unreadable.',
+          'اتأكد إن السؤال مكتوب كنص وفيه ٤ اختيارات كل واحد في سطر لوحده، وإن الصفحة مش صورة سكانر.',
+          'Check that the question is real text with four options, each on its own line, and that the page is not a scanned image.',
+          warnings.slice(0, 12),
+        );
+      }
       const note=`اكتمل استخراج الأسئلة الموجودة: ${insertedCount} سؤالًا جديدًا، وتم تجاوز ${duplicateCount} سؤال مكرر${backfilledKeyCount?`، وتم استكمال مفتاح الإجابة لـ${backfilledKeyCount} سؤالًا محفوظًا مسبقًا بدون مفتاح`:''}، ويوجد ${missingAnswerCount} سؤالًا بدون مفتاح إجابة (${incompleteOptionsCount} منها باختيارات ناقصة لن تظهر في قائمة المراجعة). ${publicationMode==='auto'?'تم نشر الأسئلة التي اكتمل مفتاح إجابتها فقط.':'تم إرسال الأسئلة المكتملة إلى قائمة انتظار مراجعة الأدمن.'}${warnings.length?` ملاحظات: ${warnings.slice(0,20).join(' | ')}`:''}`;
       await admin.from('book_upload_jobs').update({processing_status:'completed',processing_notes:note,updated_at:new Date().toISOString()}).eq('id',jobId);
       return json({success:true,generated_count:insertedCount,duplicate_count:duplicateCount,publication_mode:publicationMode,warnings,note});
     }
-    throw new Error('طريقة المعالجة غير مدعومة. ارفع ملف أسئلة جاهز واختر استخراج الأسئلة الموجودة فقط.');
+    throw new ProcessingError(
+      'unsupported_mode',
+      'طريقة المعالجة غير مدعومة. ارفع ملف أسئلة جاهز واختر استخراج الأسئلة الموجودة فقط.',
+      'This processing mode is not supported. Upload a ready question file and choose to extract the questions it contains.',
+      'اختَر "رفع ملف أسئلة جاهز" من لوحة الإدارة.',
+      'Choose "Upload a ready question file" in the admin workspace.',
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // Every failure answers with a normal response the admin form can show:
+    // a specific reason, a short hint, and the same text stored on the job so
+    // the uploaded-books list carries it too. An unparseable file never
+    // surfaces as a raw server status.
+    const failure = error instanceof ProcessingError
+      ? failureBody(error.code, message, error.en, error.hintAr, error.hintEn, error.details)
+      : failureBody(
+        'processing_failed',
+        `تعذر إكمال معالجة الملف: ${message}`,
+        `The file could not be processed: ${message}`,
+        'حاول تاني. لو نفس الخطأ اتكرر، ابعت اسم الملف للمسؤول.',
+        'Try again. If the same error comes back, send the file name to the administrator.',
+      );
     try {
-      if (jobId!) await admin.from('book_upload_jobs').update({ processing_status: 'failed', processing_notes: message, updated_at: new Date().toISOString() }).eq('id', jobId!);
+      if (jobId!) {
+        const note = [failure.error, failure.hint].filter(Boolean).join(' ');
+        await admin.from('book_upload_jobs').update({ processing_status: 'failed', processing_notes: note, updated_at: new Date().toISOString() }).eq('id', jobId!);
+      }
     } catch { /* preserve the original error */ }
-    return json({ error: message }, 500);
+    return json(failure, 200);
   }
 });
 
