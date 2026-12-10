@@ -239,7 +239,7 @@ const translations = {
     publishReview: "انتظار مراجعة الأدمن",
     publishAuto: "نشر الأسئلة المكتملة بدون مراجعة",
     pdfFileLabel: "ملف الأسئلة (PDF أو DOCX)",
-    uploadPdfBtn: "رفع الملف ومعالجة الأسئلة",
+    uploadPdfBtn: "رفع ملف PDF أو DOCX ومعالجة الأسئلة",
     uploadPanelNote:
       "ارفع ملف PDF يحتوي على أسئلة MCQ جاهزة واختياراتها ومفتاح الإجابات (يمكن أن يكون مفتاح الإجابات في نهاية الملف). سيتم استخراج الأسئلة الموجودة فقط دون توليد أسئلة جديدة. الملفات النصية PDF أو DOCX فقط، والحد الأقصى 20MB. اختر هل تنتظر الأسئلة مراجعة الأدمن أم يُنشر تلقائيًا السؤال المكتمل الذي يحتوي على السؤال والاختيارات والإجابة الصحيحة.",
     uploadedBooksTitle: "الكتب المحملة",
@@ -543,7 +543,7 @@ const translations = {
     publishReview: "Wait for admin review",
     publishAuto: "Publish complete questions without review",
     pdfFileLabel: "Question file (PDF or DOCX)",
-    uploadPdfBtn: "Upload the file and extract questions",
+    uploadPdfBtn: "Upload a PDF or DOCX and extract questions",
     uploadPanelNote:
       "Upload a PDF with ready MCQs, their options and an answer key (the key can sit at the end of the file). Only the questions already in the file are extracted; none are generated. Text PDF or Word DOCX only, 20MB maximum. Choose whether questions wait for admin review or a complete question (question, four options and the correct answer) is published automatically.",
     uploadedBooksTitle: "Uploaded books",

@@ -816,12 +816,12 @@ export async function initAdmin() {
 }
 
 export async function loadAdminStats() {
-  // The pending card counts the same rows the review queue offers: the same
-  // view, the same semester, and the same rule that keeps a question without a
-  // saved answer out of the queue.
+  // The pending card counts every pending question the review queue lists for
+  // the active semester, including the ones that still need an option or a
+  // saved answer. The card and the queue always show the same number.
   let pendingQuery = db
     .from("admin_question_review")
-    .select("id,options,correct_option")
+    .select("id", { count: "exact", head: true })
     .eq("review_status", "pending");
   if (state.activeAdminSemesterId) pendingQuery = pendingQuery.eq("semester_id", state.activeAdminSemesterId);
   const requests = await Promise.all([
@@ -833,13 +833,10 @@ export async function loadAdminStats() {
     db.from("books").select("id", { count: "exact", head: true }),
   ]);
   const accountIds = new Set((requests[0].data || []).map((row) => row.user_id));
-  const reviewablePending = (requests[2].data || []).filter(
-    (row) => !hasIncompleteOptions(row) && Boolean(keyLetter(row.correct_option)),
-  ).length;
   const values = [
     requests[0].data ? accountIds.size : "—",
     requests[1].count ?? "—",
-    requests[2].data ? reviewablePending : "—",
+    requests[2].count ?? "—",
     requests[3].count ?? "—",
   ];
   ["adminStudentsCount", "adminQuestionsCount", "adminPendingCount", "adminBooksCount"].forEach((id, i) => {
@@ -956,10 +953,10 @@ export async function loadPendingQuestions() {
     root.textContent = error.message;
     return;
   }
-  // Only a question that can actually be approved reaches the reviewer: one
-  // with an empty option, or with no answer letter in the key, stays pending in
-  // the database and is reached through the filters of the question list.
-  pendingRows = (data || []).filter((row) => !hasIncompleteOptions(row) && Boolean(keyLetter(row.correct_option)));
+  // Every pending question reaches the queue, including the ones that still
+  // need an option or a saved answer: the queue and the dashboard card count
+  // the same rows, and each such card opens the editor that completes it.
+  pendingRows = data || [];
   renderPendingQuestions();
 }
 
