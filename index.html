@@ -10,6 +10,24 @@
     <link rel="stylesheet" href="style.css?v=20261209" />
   </head>
   <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.2"/><path d="m8 12.2 3 3 5-6"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.5 2.5 0 0 0-4-4L4 16z"/></symbol>
+<symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V10h-5.5"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 20v-6"/><path d="M12 20V8"/><path d="M17 20v-9"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.3"/><path d="M17.5 14.4A5.5 5.5 0 0 1 21 20"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.6 15.6 4 4"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V4.9h5V7"/><path d="M6.6 7l.9 12.1a1.6 1.6 0 0 0 1.6 1.5h5.8a1.6 1.6 0 0 0 1.6-1.5L17.4 7"/><path d="M10.4 11v5.6M13.6 11v5.6"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 6 12 6s9.2 6 9.2 6-3.4 6-9.2 6-9.2-6-9.2-6z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 1 1 11 0v5.5l1.5 2h-14z"/><path d="M10.2 21h3.6"/></symbol>
+</defs></svg>
+
     <div class="app-shell" style="display: none">
       <aside class="sidebar" id="sidebar">
         <button class="sidebar-close" id="sidebarClose" type="button" aria-label="إغلاق القائمة">×</button>
@@ -25,38 +43,38 @@
         </div>
         <nav>
           <button class="nav-link active" data-page="dashboard">
-            <span>⌂</span><em data-i18n="dashboard">الرئيسية</em>
+            <span><svg class="nav-ico"><use href="#i-home"/></svg></span><em data-i18n="dashboard">الرئيسية</em>
           </button>
           <button class="nav-link" data-page="subjects">
-            <span>▦</span><em data-i18n="subjects">المواد والمحاضرات</em>
+            <span><svg class="nav-ico"><use href="#i-grid"/></svg></span><em data-i18n="subjects">المواد والمحاضرات</em>
           </button>
           <button class="nav-link" data-page="practice">
-            <span>✓</span><em data-i18n="practiceNav">التدريب على الدروس</em>
+            <span><svg class="nav-ico"><use href="#i-check"/></svg></span><em data-i18n="practiceNav">التدريب على الدروس</em>
           </button>
           <button class="nav-link" data-page="previous-years">
-            <span>▤</span><em data-i18n="previousYearsNav">أسئلة السنوات السابقة</em>
+            <span><svg class="nav-ico"><use href="#i-layers"/></svg></span><em data-i18n="previousYearsNav">أسئلة السنوات السابقة</em>
           </button>
           <button class="nav-link" data-page="quiz">
-            <span>✎</span><em data-i18n="quiz">الاختبارات المخصصة</em>
+            <span><svg class="nav-ico"><use href="#i-pencil"/></svg></span><em data-i18n="quiz">الاختبارات المخصصة</em>
           </button>
           <button class="nav-link" data-page="mistakes">
-            <span>↻</span><em data-i18n="mistakes">إجاباتي الخاطئة</em>
+            <span><svg class="nav-ico"><use href="#i-rotate"/></svg></span><em data-i18n="mistakes">إجاباتي الخاطئة</em>
           </button>
           <button class="nav-link" data-page="favorites">
-            <span>♡</span><em data-i18n="favorites">المفضلة</em>
+            <span><svg class="nav-ico"><use href="#i-heart"/></svg></span><em data-i18n="favorites">المفضلة</em>
           </button>
           <button class="nav-link" data-page="progress">
-            <span>▥</span><em data-i18n="progress">التقدم الدراسي</em>
+            <span><svg class="nav-ico"><use href="#i-chart"/></svg></span><em data-i18n="progress">التقدم الدراسي</em>
           </button>
           <button class="nav-link" data-page="profile">
             <span>◎</span><em data-i18n="profileNav">الملف الشخصي</em>
           </button>
           <div class="nav-caption" data-i18n="management">الإدارة</div>
           <button class="nav-link" data-page="admin">
-            <span>⚙</span><em data-i18n="admin">لوحة الإدارة</em>
+            <span><svg class="nav-ico"><use href="#i-settings"/></svg></span><em data-i18n="admin">لوحة الإدارة</em>
           </button>
           <button class="nav-link" data-page="users" hidden>
-            <span>♙</span><em data-i18n="users">المستخدمين</em>
+            <span><svg class="nav-ico"><use href="#i-users"/></svg></span><em data-i18n="users">المستخدمين</em>
           </button>
         </nav>
         <div class="sidebar-bottom">
@@ -69,7 +87,7 @@
 
       <main class="main">
         <header class="topbar">
-          <button class="mobile-menu" id="mobileMenu" type="button" aria-label="فتح القائمة">☰</button>
+          <button class="mobile-menu" id="mobileMenu" type="button" aria-label="فتح القائمة"><svg class="nav-ico"><use href="#i-menu"/></svg></button>
           <button
             class="desktop-sidebar-toggle"
             id="desktopSidebarToggle"
@@ -77,7 +95,7 @@
             aria-label="إخفاء القائمة الجانبية"
             title="إخفاء/إظهار القائمة"
           >
-            ☰
+            <svg class="nav-ico"><use href="#i-menu"/></svg>
           </button>
           <div class="breadcrumb">
             <span data-i18n="workspace">مساحة التعلم</span><b>/</b
@@ -85,7 +103,7 @@
           </div>
           <div class="top-actions">
             <label class="searchbox"
-              ><span>⌕</span
+              ><svg class="nav-ico"><use href="#i-search"/></svg
               ><input
                 id="globalSearch"
                 placeholder="ابحث عن سؤال أو مادة..."
@@ -107,7 +125,7 @@
               aria-label="الإشعارات"
               aria-expanded="false"
             >
-              ♧<i></i>
+              <svg class="nav-ico"><use href="#i-bell"/></svg><i></i>
             </button>
             <select
               id="adminGlobalSemester"

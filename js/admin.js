@@ -9,7 +9,7 @@ import { detect as detectAnswerKey } from "./answer-key-reader.js";
 const isEn = () => document.documentElement.lang === "en";
 
 const localeDate = (value) =>
-  value ? new Date(value).toLocaleString(isEn() ? "en-GB" : "ar-EG") : "";
+  value ? new Date(value).toLocaleString(isEn() ? "en-GB" : "ar-EG-u-nu-latn") : "";
 
 // Arabic counts a different form for 0, 1, 2, 3-10 and 11+, so the book row
 // builds its own label instead of printing "4 سؤال مستورد".

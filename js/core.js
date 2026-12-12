@@ -49,7 +49,8 @@ export const say = (id, text, bad = false) => {
 export const isSubjectWidePastLecture = (lecture) =>
   String(lecture?.title || "").startsWith("Previous Years — Subject-wide");
 
-export const optionLabel = (i, value) => `${"ABCD"[i]}. ${value}`;
+export const optionLabel = (i, value) =>
+  `<span class="opt-key">${"ABCD"[i]}</span><span class="opt-text">${esc(value)}</span>`;
 
 export const keyLetter = (v) => {
   if (v === null || v === undefined || v === "") return "";
