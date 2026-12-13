@@ -3,6 +3,7 @@
 
 import { db } from "./config.js";
 import { $, esc, isSubjectWidePastLecture, optionLabel, repairLigatures, state, t } from "./core.js";
+import { currentUserId } from "./perf.js";
 
 // The tree headers and the page total both show how many questions a group
 // holds; the wording has to follow the page language, and Arabic needs its own
@@ -46,12 +47,12 @@ export async function bindFavoriteButtons(root, afterChange = null) {
   const buttons = [...root.querySelectorAll("[data-favorite]")];
   if (!buttons.length) return;
   if (!state.favoritesCacheReady) {
-    const { data: auth } = await db.auth.getUser();
-    if (auth?.user) {
+    const favoriteUserId = await currentUserId();
+    if (favoriteUserId) {
       const { data: savedRows, error } = await db
         .from("favorites")
         .select("question_id")
-        .eq("student_id", auth.user.id);
+        .eq("student_id", favoriteUserId);
       if (!error) {
         state.favoriteQuestionIds = new Set((savedRows || []).map((x) => String(x.question_id)));
         state.favoritesCacheReady = true;
@@ -66,18 +67,17 @@ export async function bindFavoriteButtons(root, afterChange = null) {
       const questionId = button.dataset.favorite;
       const wasFavorite = button.dataset.favoriteActive === "true";
       button.disabled = true;
-      const { data: authData } = await db.auth.getUser();
-      const user = authData?.user;
-      if (!user) {
+      const favoriteUserId = await currentUserId();
+      if (!favoriteUserId) {
         button.disabled = false;
         return;
       }
       const result = wasFavorite
-        ? await db.from("favorites").delete().eq("student_id", user.id).eq("question_id", questionId)
+        ? await db.from("favorites").delete().eq("student_id", favoriteUserId).eq("question_id", questionId)
         : await db
             .from("favorites")
             .upsert(
-              { student_id: user.id, question_id: questionId },
+              { student_id: favoriteUserId, question_id: questionId },
               { onConflict: "student_id,question_id" },
             );
       button.disabled = false;

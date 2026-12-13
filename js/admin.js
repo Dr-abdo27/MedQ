@@ -3,6 +3,7 @@
 
 import { db } from "./config.js";
 import { $, esc, isStaleProcessingJob, keyLetter, repairLigatures, say, state, t } from "./core.js";
+import { cacheDrop, getAdminUsers, getMyRole } from "./perf.js";
 import { fillAdminSubjectSelects, loadCatalog } from "./catalog.js";
 import { detect as detectAnswerKey } from "./answer-key-reader.js";
 
@@ -99,8 +100,13 @@ const statusLabel = (value) => {
 };
 
 export async function isAdmin() {
-  const { data } = await db.from("user_roles").select("role");
-  return (data || []).some((x) => x.role === "admin");
+  // The shell already read the role; the shared read answers from that instead
+  // of asking Supabase again for the same row.
+  try {
+    return await getMyRole();
+  } catch (_) {
+    return false;
+  }
 }
 
 let uploadedBooksRows = [];
@@ -349,12 +355,12 @@ export async function initAdmin() {
       ? saved
       : state.semesters[0]?.id || null;
     globalSemester.value = state.activeAdminSemesterId || "";
-    await loadCatalog();
+    await loadCatalog({ force: true });
     fillAdminSubjectSelects();
     globalSemester.addEventListener("change", async () => {
       state.activeAdminSemesterId = globalSemester.value;
       localStorage.setItem("medq-admin-active-semester", state.activeAdminSemesterId);
-      await loadCatalog();
+      await loadCatalog({ force: true });
       fillAdminSubjectSelects();
     });
   }
@@ -398,7 +404,7 @@ export async function initAdmin() {
   await loadAdminUsers();
   $("refreshUsers")?.addEventListener("click", loadAdminUsers);
   $("usersSearch")?.addEventListener("input", renderAdminUsers);
-  const { data: adminUsers } = await db.rpc("admin_list_users");
+  const { data: adminUsers } = await getAdminUsers();
   if ($("adminStudentSelect"))
     $("adminStudentSelect").innerHTML =
       `<option value="">${esc(t("اختر الطالب", "Choose a student"))}</option>` +
@@ -427,6 +433,7 @@ export async function initAdmin() {
       !!error,
     );
     if (!error) {
+      cacheDrop("admin-users");
       await loadAdminUsers();
     }
   });
@@ -444,7 +451,7 @@ export async function initAdmin() {
       return;
     }
     say("adminCatalogMessage", t("تم إسناد المادة للسمستر.", "The subject was assigned to the semester."));
-    await loadCatalog();
+    await loadCatalog({ force: true });
     fillAdminSubjectSelects();
   });
   const createSubjectButton = $("createSubject");
@@ -470,7 +477,7 @@ export async function initAdmin() {
         }
         say("adminCatalogMessage", t("تمت إضافة المادة.", "The subject was added."));
         $("adminSubjectName").value = "";
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       } catch (error) {
         say(
@@ -530,7 +537,7 @@ export async function initAdmin() {
         }
         say("adminCatalogMessage", t("تمت إضافة الدرس.", "The lesson was added."));
         $("adminLessonTitle").value = "";
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       } catch (error) {
         say(
@@ -699,7 +706,7 @@ export async function initAdmin() {
           : `3/3 اكتملت المعالجة: تمت إضافة ${added} سؤالًا جديدًا ${autoPublished ? "ونُشرت الأسئلة المكتملة تلقائيًا" : "إلى قائمة انتظار المراجعة"}، وتم تجاوز ${skipped} سؤال مكرر. ${autoPublished ? "الأسئلة التي ينقصها السؤال أو الاختيارات أو الإجابة الصحيحة لم تُنشر." : "لن تظهر الأسئلة للطلاب قبل اعتمادها."}${result.warnings?.length ? " توجد ملاحظات على بعض الأسئلة؛ راجع سجل المعالجة." : ""}`;
         say("uploadName", summary);
         $("bookUpload").value = "";
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       } catch (error) {
         const message = String(error?.message || "");
@@ -1487,7 +1494,7 @@ export function setupQuestionList() {
     state.activeAdminSemesterId = chosen;
     localStorage.setItem("medq-admin-active-semester", chosen);
     if ($("adminGlobalSemester")) $("adminGlobalSemester").value = chosen;
-    await loadCatalog();
+    await loadCatalog({ force: true });
     fillAdminSubjectSelects();
     fillQuestionFilterSelects();
     await loadQuestionList();
@@ -1734,6 +1741,7 @@ export function renderAdminUsers() {
             ? "Administrator access removed."
             : "تم إلغاء صلاحية المسؤول لهذا الحساب.",
       );
+      cacheDrop("admin-users");
       await loadAdminUsers();
     }),
   );
@@ -1748,7 +1756,7 @@ export async function loadAdminUsers() {
     {
       data: { user },
     },
-  ] = await Promise.all([db.rpc("admin_list_users"), db.auth.getUser()]);
+  ] = await Promise.all([getAdminUsers(), db.auth.getUser()]);
   if (error) {
     root.innerHTML = `<p class="form-note">${esc(error.message)}</p>`;
     return;

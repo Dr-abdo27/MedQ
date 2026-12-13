@@ -4,6 +4,7 @@
 import { db } from "./config.js";
 import { state, t } from "./core.js";
 import { registerServiceWorker, setupInstallButton } from "./ui.js";
+import { getMyProfile, getMyRole } from "./perf.js";
 
 let screen = null;
 let mode = "login";
@@ -15,33 +16,42 @@ function buildScreen() {
   node.id = "medq-auth-screen";
   node.dir = document.documentElement.dir || "rtl";
   node.innerHTML = `
-    <div id="medq-auth-card">
-      <div style="font-size:13px;letter-spacing:3px;color:#5de0d0;margin-bottom:12px">MEDICAL LEARNING PLATFORM</div>
-      <h1>MedQ</h1>
-      <button id="medq-install-app" type="button" style="width:100%;margin:8px 0 14px;padding:11px;border:1px solid #4d8d99;border-radius:10px;background:#173b52;color:#dffaf5;cursor:pointer;font-weight:700">تثبيت MedQ على الهاتف</button>
-      <p id="medq-auth-subtitle">سجّل الدخول للمتابعة إلى منصة التعلم الطبي.</p>
-      <form id="medq-auth-form">
-        <div id="medq-name-wrap" hidden>
-          <label for="medq-full-name">الاسم الكامل</label>
-          <input id="medq-full-name" type="text" autocomplete="name" />
+    <div class="ma-shell">
+      <div class="ma-lockup">
+        <img src="icons/favicon.svg" alt="" width="44" height="44" />
+        <div>
+          <b>Med<span class="ma-q">Q</span></b>
+          <span>منصة أسئلة طبية</span>
         </div>
-        <div id="medq-invite-wrap" hidden><label for="medq-invite-code">كود الانضمام</label><input id="medq-invite-code" type="text" autocomplete="off" /></div>
-        <div id="medq-semester-wrap" hidden>
-          <label for="medq-semester">السمستر الدراسي</label>
-          <select id="medq-semester" style="box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #36516d;background:#091a2d;color:white">
-            <option value="">اختر السمستر</option>
-            ${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">Semester ${i + 1}</option>`).join("")}
-          </select>
-        </div>
-        <label for="medq-email">البريد الإلكتروني</label>
-        <input id="medq-email" type="email" autocomplete="email" required />
-        <label for="medq-password">كلمة المرور</label>
-        <input id="medq-password" type="password" autocomplete="current-password" minlength="8" required />
-        <button id="medq-auth-submit" type="submit">تسجيل الدخول</button>
-        <button id="medq-forgot" type="button">نسيت كلمة المرور؟</button>
-      </form>
-      <button id="medq-auth-toggle" type="button">إنشاء حساب طالب جديد</button>
-      <div id="medq-auth-message" role="status" aria-live="polite"></div>
+      </div>
+      <div id="medq-auth-card">
+        <p class="ma-eyebrow">التعلم الطبي</p>
+        <h1 id="medq-auth-title">مرحبًا بعودتك</h1>
+        <p id="medq-auth-subtitle">سجّل الدخول للمتابعة إلى منصة أسئلة طبية.</p>
+        <button id="medq-install-app" type="button" class="ma-install">تثبيت MedQ على الهاتف</button>
+        <form id="medq-auth-form">
+          <div id="medq-name-wrap" hidden>
+            <label for="medq-full-name">الاسم الكامل</label>
+            <input id="medq-full-name" type="text" autocomplete="name" />
+          </div>
+          <div id="medq-invite-wrap" hidden><label for="medq-invite-code">كود الانضمام</label><input id="medq-invite-code" type="text" autocomplete="off" /></div>
+          <div id="medq-semester-wrap" hidden>
+            <label for="medq-semester">السمستر الدراسي</label>
+            <select id="medq-semester">
+              <option value="">اختر السمستر</option>
+              ${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">Semester ${i + 1}</option>`).join("")}
+            </select>
+          </div>
+          <label for="medq-email">البريد الإلكتروني</label>
+          <input id="medq-email" type="email" autocomplete="email" required />
+          <label for="medq-password">كلمة المرور</label>
+          <input id="medq-password" type="password" autocomplete="current-password" minlength="8" required />
+          <button id="medq-forgot" type="button">نسيت كلمة المرور؟</button>
+          <button id="medq-auth-submit" type="submit">تسجيل الدخول</button>
+        </form>
+        <button id="medq-auth-toggle" type="button">إنشاء حساب طالب جديد</button>
+        <div id="medq-auth-message" role="status" aria-live="polite"></div>
+      </div>
     </div>`;
   document.body.insertBefore(node, document.body.firstChild);
   return node;
@@ -50,7 +60,7 @@ function buildScreen() {
 function message(text, isError = false) {
   const node = screen.querySelector("#medq-auth-message");
   node.textContent = text;
-  node.style.color = isError ? "#ff9b9b" : "#f5c66a";
+  node.style.color = isError ? "var(--danger)" : "var(--success)";
 }
 
 function setMode(next) {
@@ -67,6 +77,7 @@ function setMode(next) {
   const toggleButton = screen.querySelector("#medq-auth-toggle");
   const forgotButton = screen.querySelector("#medq-forgot");
   const subtitle = screen.querySelector("#medq-auth-subtitle");
+  const titleNode = screen.querySelector("#medq-auth-title");
   nameWrap.hidden = !signup;
   semesterWrap.hidden = !signup;
   inviteWrap.hidden = !signup;
@@ -79,22 +90,16 @@ function setMode(next) {
   toggleButton.textContent = signup ? "لديك حساب بالفعل؟ تسجيل الدخول" : "إنشاء حساب طالب جديد";
   subtitle.textContent = signup
     ? "أنشئ حساب طالب جديدًا للبدء في استخدام MedQ."
-    : "سجّل الدخول للمتابعة إلى منصة التعلم الطبي.";
+    : "سجّل الدخول للمتابعة إلى منصة أسئلة طبية.";
+  if (titleNode) titleNode.textContent = signup ? "أنشئ حساب طالب" : "مرحبًا بعودتك";
   message("");
 }
 
 async function loadProfileAndRole(user) {
-  const [{ data: profile }, { data: roleRow, error: roleError }] = await Promise.all([
-    db
-      .from("profiles")
-      .select("full_name,preferred_language,semester_id,avatar_path")
-      .eq("id", user.id)
-      .maybeSingle(),
-    db.from("user_roles").select("role").eq("user_id", user.id),
-  ]);
-  if (roleError) throw new Error("تعذر التحقق من صلاحيات الحساب. تأكد من تنفيذ سياسات قاعدة البيانات.");
-
-  state.currentUserIsAdmin = (roleRow || []).some((row) => row.role === "admin");
+  // Both reads are shared with the rest of the app: the profile row and the
+  // role are each fetched once per session, not once per screen.
+  const [profile, admin] = await Promise.all([getMyProfile(), getMyRole()]);
+  state.currentUserIsAdmin = admin;
 
   const displayName = profile?.full_name || user.user_metadata?.full_name || "Student";
   const initial = (displayName.trim()[0] || "S").toUpperCase();

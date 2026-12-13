@@ -10,6 +10,8 @@ import { loadExamHistory, startExam, submitExam } from "./exams.js";
 import { loadFavorites, loadMistakes, restoreFavoriteIdsLocally } from "./review.js";
 import { initProfile, loadStats } from "./profile.js";
 import { initAdmin, isAdmin } from "./admin.js";
+import { clearUserCaches, currentUserId } from "./perf.js";
+import { clearLessonCache } from "./cache.js";
 
 export async function boot() {
   const {
@@ -27,13 +29,12 @@ export async function boot() {
     }
     await loadCatalog();
     fillAdminSubjectSelects();
-    await initAdmin();
+    // The profile carries the language, so it lands first; the four reads that
+    // only fill lists and counters then travel together instead of in a queue.
     await initProfile();
-    await loadStats();
-    await loadMistakes();
+    await initAdmin();
+    await Promise.all([loadStats(), loadMistakes(), loadFavorites(), loadExamHistory()]);
     refreshNotifications();
-    await loadFavorites();
-    await loadExamHistory();
   } catch (e) {
     console.error("MedQ initialization:", e);
     const root = $("liveSubjects");
@@ -49,11 +50,9 @@ function start() {
   initAuthGate();
 
   $("language")?.addEventListener("change", async (e) => {
-    const {
-      data: { user },
-    } = await db.auth.getUser();
-
-    if (user) await db.from("profiles").update({ preferred_language: e.target.value }).eq("id", user.id);
+    const userId = await currentUserId();
+    if (userId)
+      await db.from("profiles").update({ preferred_language: e.target.value }).eq("id", userId);
   });
 
   document.querySelector('[data-page="dashboard"]')?.addEventListener("click", () => {
@@ -142,6 +141,9 @@ function start() {
 
   db.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
+      // Nothing cached for one account may outlive it.
+      clearUserCaches();
+      clearLessonCache();
       state.initializedForUser = null;
       state.statsLoadedForUser = null;
       state.statsReadInFlight = null;

@@ -5,6 +5,7 @@ import { $, esc, isSubjectWidePastLecture, state, t } from "./core.js";
 const translations = {
   ar: {
     student: "طالب",
+    brandSub: "منصة أسئلة طبية",
     dashboard: "الرئيسية",
     subjects: "المواد والمحاضرات",
     quiz: "الاختبارات",
@@ -117,7 +118,7 @@ const translations = {
     reviewQuestions: "مراجعة الأسئلة المعلقة",
     adminSecurityNote:
       "تُطبق صلاحيات الإدارة من خلال Supabase وRLS. لا تنشر المنصة قبل اختبار حساب الطالب والأدمن.",
-    footerNote: "منصة تعليمية طبية",
+    footerNote: "منصة أسئلة طبية",
     // The rest of the sidebar, the profile page, lesson practice, past-year
     // questions and the exam builder.
     practiceNav: "التدريب على الدروس",
@@ -310,6 +311,7 @@ const translations = {
   },
   en: {
     student: "Student",
+    brandSub: "Medical Question Bank",
     dashboard: "Dashboard",
     subjects: "Subjects & Lectures",
     quiz: "Quizzes",
@@ -423,7 +425,7 @@ const translations = {
     reviewQuestions: "Review pending questions",
     adminSecurityNote:
       "Admin permissions are enforced by Supabase RLS. Test both student and admin accounts before public launch.",
-    footerNote: "Medical learning platform",
+    footerNote: "Medical Question Bank",
     practiceNav: "Lesson practice",
     previousYearsNav: "Past-year questions",
     profileNav: "Profile",
@@ -976,7 +978,7 @@ function searchResultRow(item, index) {
         ? translations[document.documentElement.lang].kindLesson
         : translations[document.documentElement.lang].kindQuestion;
   const detail = String(item.detail || "").slice(0, 110);
-  return `<button type="button" data-search-index="${index}" style="display:block;width:100%;text-align:start;border:0;background:transparent;padding:9px 10px;border-radius:9px;cursor:pointer;font:inherit"><span style="display:inline-block;font-size:10px;font-weight:700;color:#2c86b9;background:#eaf4fb;border-radius:6px;padding:2px 7px;margin-inline-end:8px">${esc(kind)}</span><b style="font-size:13px;color:#102b46">${esc(item.title)}</b>${detail ? `<small style="display:block;margin-top:4px;color:#6f7e92;font-size:11px;line-height:1.6">${esc(detail)}</small>` : ""}</button>`;
+  return `<button type="button" data-search-index="${index}" style="display:block;width:100%;text-align:start;border:0;background:transparent;padding:9px 10px;border-radius:9px;cursor:pointer;font:inherit"><span style="display:inline-block;font-size:10px;font-weight:700;color:#2c86b9;background:#eaf4fb;border-radius:6px;padding:2px 7px;margin-inline-end:8px">${esc(kind)}</span><b class="search-title" style="font-size:13px;color:#102b46">${esc(item.title)}</b>${detail ? `<small class="search-detail" style="margin-top:4px;color:#6f7e92;font-size:11px;line-height:1.6">${esc(detail)}</small>` : ""}</button>`;
 }
 
 async function openSearchResult(item) {

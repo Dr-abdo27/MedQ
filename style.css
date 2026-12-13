@@ -116,11 +116,11 @@
   --surface: #ffffff;
   --surface-2: #fbfbf9;
   --surface-3: #f1f1ec;
-  --line: #e5e5de;
-  --line-strong: #d6d7cd;
-  --ink: #14181a;
-  --ink-2: #3c4340;
-  --ink-3: #5c6660;
+  --line: #d2d3c8;
+  --line-strong: #bfc1b2;
+  --ink: #2b3a35;
+  --ink-2: #41504a;
+  --ink-3: #5e6b65;
   --white: #fff;
 
   /* states */
@@ -136,11 +136,11 @@
   --navy2: #0f5b52;
   --teal: #0f5b52;
   --teal-dark: #0b4a43;
-  --muted: #5c6660;
+  --muted: #5e6b65;
   --red: #a63a32;
   --green: #1d7a4c;
-  --border: #e5e5de;
-  --border-color: #e5e5de;
+  --border: #d2d3c8;
+  --border-color: #d2d3c8;
 
   /* shape */
   --r-xs: 6px;
@@ -1606,7 +1606,7 @@ select:focus-visible {
 
 /* Practice questions */
 .live-question-card {
-  border: 1px solid #e0e9f1;
+  border: 1px solid var(--line);
   border-radius: 16px;
   padding: 20px;
   background: #fff;
@@ -2036,7 +2036,7 @@ select:focus-visible {
   gap: 7px;
   min-height: 38px;
   padding: 8px 11px;
-  border: 1px solid #dce6ee;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   color: #31536d;
@@ -2126,7 +2126,7 @@ select:focus-visible {
 .users-search input {
   width: 100%;
   padding: 11px 13px;
-  border: 1px solid #dce6ee;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
 }
@@ -3448,96 +3448,148 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background: radial-gradient(circle at top left, #164e63 0, transparent 38%), #071426;
-  color: #eef6ff;
-  font-family: Arial, sans-serif;
-}
-#medq-auth-card {
-  width: min(100%, 430px);
-  background: #10233b;
-  border: 1px solid rgba(148, 190, 210, 0.22);
-  border-radius: 22px;
-  padding: 30px;
-  box-shadow: 0 22px 70px #0005;
-}
-#medq-auth-card h1 {
-  margin: 0 0 8px;
-  font-size: 28px;
-}
-#medq-auth-card p {
-  color: #b7c8d9;
+  padding: 40px 18px;
+  background:
+    radial-gradient(120% 70% at 50% 0%, var(--primary-tint) 0%, rgba(231, 241, 239, 0) 62%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ar);
   line-height: 1.7;
 }
-#medq-auth-card label {
+.ma-shell { width: min(100%, 424px); display: grid; gap: 20px; }
+.ma-lockup { display: flex; align-items: center; justify-content: center; gap: 11px; }
+.ma-lockup img { width: 44px; height: 44px; border-radius: 12px; display: block; }
+.ma-lockup b {
   display: block;
-  margin: 16px 0 7px;
-  color: #dce9f5;
-  font-size: 14px;
+  font-family: var(--font-num);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
 }
-#medq-auth-card input {
+.ma-lockup .ma-q { color: var(--primary); }
+.ma-lockup > div { text-align: start; }
+.ma-lockup > div > span {
+  display: block;
+  font-family: var(--font-num);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+[dir="rtl"] .ma-lockup > div > span,
+[dir="rtl"] .ma-eyebrow { letter-spacing: 0; }
+#medq-auth-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 28px 26px 24px;
+  box-shadow: 0 1px 2px rgba(16, 32, 28, 0.04), 0 16px 40px rgba(16, 32, 28, 0.07);
+}
+.ma-eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+#medq-auth-title {
+  margin: 0 0 6px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+#medq-auth-subtitle { margin: 0 0 18px; font-size: 13px; line-height: 1.75; color: var(--ink-3); }
+.ma-install {
+  width: 100%;
+  height: 40px;
+  margin: 0 0 16px;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.ma-install:hover { background: var(--primary-tint); border-color: var(--primary); }
+#medq-auth-form label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+#medq-auth-form input,
+#medq-auth-form select {
   box-sizing: border-box;
   width: 100%;
-  padding: 13px 14px;
-  border-radius: 10px;
-  border: 1px solid #36516d;
-  background: #091a2d;
-  color: white;
-  font-size: 15px;
+  height: 42px;
+  margin: 0 0 12px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
   outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
-#medq-auth-card input:focus {
-  border-color: #25c4b2;
+#medq-auth-form input:focus,
+#medq-auth-form select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(15, 91, 82, 0.12);
 }
 #medq-auth-submit {
   width: 100%;
-  margin-top: 22px;
-  padding: 13px;
+  height: 44px;
+  margin-top: 2px;
   border: 0;
-  border-radius: 10px;
-  background: #18a999;
-  color: #04201e;
-  font-weight: 700;
-  font-size: 16px;
+  border-radius: var(--r-md);
+  background: var(--primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+#medq-auth-submit:hover { background: var(--primary-600); }
+#medq-auth-submit:disabled { opacity: 0.65; cursor: wait; }
+#medq-forgot {
+  display: block;
+  margin: 10px auto 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 12.5px;
   cursor: pointer;
 }
 #medq-auth-toggle {
   width: 100%;
   margin-top: 14px;
-  padding: 10px;
-  border: 0;
-  background: transparent;
-  color: #66ded0;
+  padding: 11px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
 }
-#medq-forgot {
-  display: block;
-  margin: 10px 0 0 auto;
-  border: 0;
-  background: transparent;
-  color: #8edbd4;
-  cursor: pointer;
-  font-size: 13px;
-}
-#medq-auth-message {
-  min-height: 24px;
-  margin: 12px 0 0;
-  color: #f5c66a;
-  font-size: 14px;
-}
-#medq-logout {
-  border: 1px solid #557087;
-  border-radius: 9px;
-  background: transparent;
-  color: inherit;
-  padding: 8px 12px;
-  cursor: pointer;
-  margin-inline-start: 8px;
-}
+#medq-auth-toggle:hover { background: var(--surface-3); }
+#medq-auth-message { min-height: 18px; margin: 12px 0 0; font-size: 12.5px; line-height: 1.7; }
 @media (max-width: 600px) {
-  #medq-auth-card {
-    padding: 23px;
-  }
+  #medq-auth-screen { padding: 28px 14px; }
+  #medq-auth-card { padding: 24px 20px; }
+  #medq-auth-title { font-size: 21px; }
+  .ma-lockup img { width: 40px; height: 40px; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -3578,7 +3630,7 @@ body {
 }
 
 .admin-option {
-  border: 1px solid #e0e9f1;
+  border: 1px solid var(--line);
   border-radius: 9px;
   padding: 8px 11px;
   font-size: 13px;
@@ -3667,7 +3719,7 @@ body.medq-modal-open {
 .medq-modal-body select {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #dce6ee;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   font: inherit;
@@ -3709,7 +3761,7 @@ body.medq-modal-open {
   font-weight: 400;
   color: #18364f;
   padding: 10px 12px;
-  border: 1px solid #dce6ee;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
 }
@@ -3741,7 +3793,7 @@ body.medq-modal-open {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid #dbe6ef;
+  border: 1px solid var(--line);
   border-radius: 7px;
   background: #fff;
   color: #2c4a66;
@@ -3777,6 +3829,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-size: 17px;
+  font-weight: 500;
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
 }
@@ -4356,14 +4409,14 @@ label { color: var(--ink-2); }
 .empty-state p { font-size: 13px; color: var(--ink-3); margin: 0; line-height: 1.7; }
 .review-callout {
   background: var(--primary-tint-2);
-  border: 1px solid #dce8e5;
+  border: 1px solid #c8d9d5;
   border-radius: var(--r-md);
   padding: 12px 14px;
   gap: 10px;
 }
 .review-icon {
   background: #fff;
-  border: 1px solid #dce8e5;
+  border: 1px solid #c8d9d5;
   color: var(--primary);
   border-radius: var(--r-sm);
   width: 30px;
@@ -4690,10 +4743,7 @@ html[lang] .main {
   margin-inline-end: 0;
 }
 
-/* (b) the sign-in card sits on a dark panel, so its heading cannot take
-       the body ink colour. */
-#medq-auth-card { color: #eef6ff; }
-#medq-auth-card h1 { color: #f4f9ff; }
+/* (b) the sign-in card is a light surface now, so it takes the body ink. */
 
 /* (c) body text keeps a comfortable line height everywhere. */
 p, li, .muted, small, label, .form-note, .hint {
@@ -4707,4 +4757,204 @@ p, li, .muted, small, label, .form-note, .hint {
 }
 @media (max-width: 560px) {
   #adminGlobalSemester.language { min-width: 124px !important; }
+}
+
+/* --- collapsed sidebar: the content takes the whole width -------------- */
+@media (min-width: 761px) {
+  body.sidebar-collapsed .main {
+    margin-inline-start: auto !important;
+    margin-inline-end: auto !important;
+  }
+}
+
+/* --- logo mark ------------------------------------------------------- */
+.brand-mark { background: var(--primary); padding: 0; overflow: hidden; }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
+.brand-q { color: var(--primary); }
+
+/* --- admin panel: darker borders + larger control text ---------------- */
+#page-admin .panel,
+#page-admin .admin-accordion,
+#page-admin .user-group,
+#page-admin .upload-box,
+#page-admin .stat-card,
+#page-admin .subject-card,
+#page-admin .test-detail,
+#page-admin .profile-settings,
+#page-admin .admin-option {
+  border-color: var(--line-strong);
+}
+#page-admin input[type="text"],
+#page-admin input[type="email"],
+#page-admin input[type="number"],
+#page-admin input[type="search"],
+#page-admin input[type="date"],
+#page-admin input[type="file"],
+#page-admin select,
+#page-admin textarea,
+#page-admin .filter-select select,
+#page-admin .users-search input {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  font-size: 14.5px;
+}
+#page-admin .filter-select { font-size: 14px; color: var(--ink-2); }
+#page-admin .form-grid label span,
+#page-admin .form-grid > label > span { font-size: 13.5px; color: var(--ink-2); }
+#page-admin select option { font-size: 14.5px; }
+#page-admin .admin-accordion > summary b { font-size: 15px; }
+#page-admin .admin-accordion > summary small { font-size: 13px; color: var(--ink-2); }
+#page-admin .pill { border-color: var(--line-strong); }
+#page-admin hr,
+#page-admin .admin-content-tools hr { border: 0; border-top: 1px solid var(--line-strong); }
+
+/* --- selects: brand hairline, clearer ink (every select on the site) --- */
+select,
+select.language,
+.filter-select select,
+.form-grid select,
+#medq-auth-form select,
+.medq-modal-body select,
+#page-admin select,
+#page-admin .filter-select select {
+  border: 1px solid var(--primary) !important;
+  color: var(--ink) !important;
+  background-color: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+select { font-size: 14.5px; font-weight: 500; }
+select.language { font-size: 14px; }
+#page-admin select,
+#page-admin .filter-select select { font-size: 15.5px; }
+select option { font-size: 14.5px; color: var(--ink); font-weight: 500; }
+#page-admin select option { font-size: 15.5px; }
+select:hover,
+select.language:hover,
+#page-admin select:hover { border-color: var(--primary-600) !important; }
+select:focus,
+select:focus-visible,
+#page-admin select:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(15, 91, 82, 0.13) !important;
+  outline: none !important;
+}
+select:disabled,
+#page-admin select:disabled {
+  border-color: var(--line-strong) !important;
+  color: var(--ink-3) !important;
+}
+
+/* --- select text size: the green hairline rule above must not lose to
+       older component rules (filter / form / auth / modal) -------------- */
+select,
+select.language,
+.filter-select select,
+.form-grid select,
+#medq-auth-form select,
+.medq-modal-body select { font-size: 14.5px; }
+select.language { font-size: 14px; }
+#page-admin select,
+#page-admin .filter-select select { font-size: 15.5px; }
+select option { font-size: 14.5px; }
+#page-admin select option { font-size: 15.5px; }
+
+/* --- question content stays English in both languages ------------------
+   The text of a question and its options comes from the database in English
+   and is never translated; only the labels around it follow the interface
+   language. In the Arabic interface these blocks keep their own
+   left-to-right direction, and an English option sitting inside an Arabic
+   sentence is isolated so the Arabic line cannot reorder its punctuation. */
+html[dir="rtl"] .admin-question-options,
+html[dir="rtl"] .admin-question-options .admin-option,
+html[dir="rtl"] .live-question-card h3,
+html[dir="rtl"] .live-question-card .live-options button,
+html[dir="rtl"] .exam-review-option,
+html[dir="rtl"] .medical-question,
+html[dir="rtl"] .mistake-options,
+html[dir="rtl"] .favorite-options {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.opt-text,
+.opt-key,
+.answer-review b,
+.live-feedback .opt-text,
+.exam-review-option span {
+  unicode-bidi: isolate;
+}
+/* the global search lists question text too: it follows its own direction */
+.search-title,
+.search-detail {
+  display: block;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+/* --- a Latin option letter with its full stop, inside an Arabic sentence ---
+   "الإجابة الصحيحة: A. Bell palsy" — the run is isolated and left-to-right so
+   the stop cannot drift to the other side of the letter. */
+.ans-value {
+  unicode-bidi: isolate;
+  direction: ltr;
+  display: inline-block;
+}
+
+/* --- question navigator: one number per question of the round -------------
+   Grey = not answered yet, brand green = answered right, danger red = answered
+   wrong, and the question you are on carries a dark ring (no third colour).
+   The numbers stay Latin and left-to-right while the grid itself follows the
+   Arabic page, and the row wraps on a phone instead of squeezing the card. */
+.q-nav {
+  position: sticky;
+  top: 10px;
+  z-index: 6;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: 9px 10px;
+  margin: 0 0 14px;
+  box-shadow: 0 2px 10px rgba(15, 91, 82, 0.07);
+}
+.q-nav-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 152px;
+  overflow-y: auto;
+}
+.q-chip {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: var(--font-num);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.q-chip:hover { border-color: var(--primary); color: var(--primary); }
+.q-chip.is-answered { background: var(--primary-tint); border-color: var(--primary); color: var(--primary-700); }
+.q-chip.is-correct { background: var(--primary); border-color: var(--primary); color: #fff; }
+.q-chip.is-wrong { background: var(--danger); border-color: var(--danger); color: #fff; }
+.q-chip.is-current { border-color: var(--primary-700); box-shadow: inset 0 0 0 2px var(--primary-700); }
+.q-chip.is-correct.is-current,
+.q-chip.is-wrong.is-current,
+.q-chip.is-answered.is-current { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 0 2px var(--primary-700); }
+.q-chip-num { direction: ltr; unicode-bidi: isolate; }
+.live-question-card.is-qnav-target {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-tint);
+}
+@media (max-width: 560px) {
+  .q-nav { padding: 8px; top: 6px; }
+  .q-nav-grid { gap: 5px; max-height: 118px; }
+  .q-chip { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; }
 }

@@ -43,3 +43,16 @@ export async function savePersistentLesson(key, rows) {
       .put({ key, rows, savedAt: Date.now() });
   } catch (_) {}
 }
+
+// Signing out takes the offline lesson copy with it; the next account starts
+// with an empty store instead of someone else's rows.
+export function clearLessonCache() {
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.deleteDatabase("MedQLocalCache");
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    } catch (_) {
+      resolve();
+    }
+  });
+}

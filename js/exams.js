@@ -2,6 +2,8 @@
 
 import { db } from "./config.js";
 import { $, esc, optionLabel, repairLigatures, say, state, t } from "./core.js";
+import { mountQuestionNav } from "./qnav.js";
+import { COUNT_TTL, cacheGet, cacheKey, cachePut, currentUserId, singleFlight } from "./perf.js";
 import { loadMistakes } from "./review.js";
 import { loadStats } from "./profile.js";
 
@@ -23,11 +25,29 @@ export async function startExam() {
     say("examBuilderMessage", "اكتب عددًا صحيحًا أكبر من صفر.", true);
     return;
   }
-  const { data: available, error: countError } = await db.rpc("count_available_exam_questions", {
-    p_lecture_ids: ids,
-    p_source_types: sources,
-    p_difficulty: $("examDifficulty").value || null,
-  });
+  // The same count for the same selection inside a minute is the same answer.
+  const difficulty = $("examDifficulty").value || null;
+  const countKey = cacheKey(
+    "exam-count",
+    await currentUserId(),
+    ids.slice().sort().join(","),
+    sources.slice().sort().join(","),
+    difficulty || "any",
+  );
+  let available = cacheGet(countKey, COUNT_TTL);
+  let countError = null;
+  if (available === null) {
+    const counted = await singleFlight("exam-count:" + countKey, () =>
+      db.rpc("count_available_exam_questions", {
+        p_lecture_ids: ids,
+        p_source_types: sources,
+        p_difficulty: difficulty,
+      }),
+    );
+    available = counted.data;
+    countError = counted.error;
+    if (!countError) cachePut(countKey, available);
+  }
   if (countError) {
     say("examBuilderMessage", countError.message, true);
     return;
@@ -104,6 +124,7 @@ export async function startExam() {
           : t("⚑ وضع علامة للمراجعة", "⚑ Flag for review");
       }),
     );
+  mountQuestionNav($("examQuestions"), { mode: "exam", cardSelector: "[data-exam-q]" });
   examHasTimer = Boolean(time);
   if (time) startTimer(time * 60);
   else
@@ -157,9 +178,12 @@ function renderExamResult() {
     (lastExamReview || [])
       .map(
         (q, i) =>
-          `<article class="live-question-card"><div class="question-meta">${t(`سؤال ${i + 1}`, `QUESTION ${i + 1}`)} · ${q.is_correct ? t("صحيحة", "CORRECT") : t("خاطئة", "INCORRECT")}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="exam-review-options">${(q.options || []).map((option, j) => `<div class="exam-review-option ${j === Number(q.correct_option) ? "is-correct-review" : ""} ${q.selected_option !== null && j === Number(q.selected_option) && !q.is_correct ? "is-wrong-review" : ""}"><span>${optionLabel(j, repairLigatures(option))}</span><strong>${j === Number(q.correct_option) ? "✓" : q.selected_option !== null && j === Number(q.selected_option) ? "✕" : ""}</strong></div>`).join("")}</div></article>`,
+          `<article class="live-question-card" data-qnav-state="${q.is_correct ? "correct" : "wrong"}"><div class="question-meta">${t(`سؤال ${i + 1}`, `QUESTION ${i + 1}`)} · ${q.is_correct ? t("صحيحة", "CORRECT") : t("خاطئة", "INCORRECT")}</div><h3>${esc(repairLigatures(q.question_text))}</h3><div class="exam-review-options">${(q.options || []).map((option, j) => `<div class="exam-review-option ${j === Number(q.correct_option) ? "is-correct-review" : ""} ${q.selected_option !== null && j === Number(q.selected_option) && !q.is_correct ? "is-wrong-review" : ""}"><span>${optionLabel(j, repairLigatures(option))}</span><strong>${j === Number(q.correct_option) ? "✓" : q.selected_option !== null && j === Number(q.selected_option) ? "✕" : ""}</strong></div>`).join("")}</div></article>`,
       )
       .join("");
+  // one grid at a time: the runner's numbers step aside for the review's
+  $("examQuestions")?.querySelectorAll("[data-qnav]").forEach((nav) => nav.remove());
+  mountQuestionNav(root, { mode: "review", cardSelector: "[data-qnav-state]" });
   if ($("examRunnerSub"))
     $("examRunnerSub").textContent = t(
       "تم تسليم الامتحان. يمكنك مراجعة إجاباتك أدناه.",
@@ -284,7 +308,7 @@ function refreshExamLabels() {
       answerState.textContent =
         chosen === undefined || chosen === null
           ? t("لم تتم الإجابة بعد", "Not answered yet")
-          : t(`تم تحديد الإجابة: ${"ABCD"[chosen]}`, `Answer selected: ${"ABCD"[chosen]}`);
+          : t(`تم تحديد الإجابة: ⁦${"ABCD"[chosen]}⁩`, `Answer selected: ${"ABCD"[chosen]}`);
     const flag = card.querySelector("[data-mark-review]");
     if (flag)
       flag.textContent = flag.classList.contains("marked-review")

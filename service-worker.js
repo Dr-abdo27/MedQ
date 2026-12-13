@@ -1,7 +1,7 @@
 // App shell cache. Network first, so a deployed fix reaches users immediately;
 // the cached copy only answers when the network is gone.
 
-const CACHE_NAME = "medq-shell-20261210a";
+const CACHE_NAME = "medq-shell-20261213l";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const SHELL_ASSETS = [
   "./auth.css",
   "./js/config.js",
   "./js/core.js",
+  "./js/perf.js",
   "./js/cache.js",
   "./js/ui.js",
   "./js/auth-gate.js",
@@ -21,10 +22,18 @@ const SHELL_ASSETS = [
   "./js/admin.js",
   "./js/boot.js",
   "./js/answer-key-reader.js",
+  "./js/qnav.js",
   "./js/reset-password.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/maskable-512.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-16.png",
+  "./icons/favicon-32.png",
+  "./icons/favicon.svg",
+  "./reset-password.html",
+  "./auth.html",
 ];
 
 self.addEventListener("install", (event) => {

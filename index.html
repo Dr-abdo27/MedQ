@@ -3,11 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>MedQ | منصة التعلم الطبي</title>
-    <meta name="theme-color" content="#102b46" />
+    <title>MedQ | منصة أسئلة طبية</title>
+    <meta name="theme-color" content="#0f5b52" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="style.css?v=20261213" />
+    <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="style.css?v=20261213i" />
   </head>
   <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -32,8 +35,8 @@
       <aside class="sidebar" id="sidebar">
         <button class="sidebar-close" id="sidebarClose" type="button" aria-label="إغلاق القائمة">×</button>
         <div class="brand">
-          <div class="brand-mark">M</div>
-          <div><b>MedQ</b><small>Medical Learning</small></div>
+          <div class="brand-mark"><svg viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path d="M152 338 V190 Q152 176 164 186 L256 272 L348 186 Q360 176 360 190 V338" fill="none" stroke="currentColor" stroke-width="52" stroke-linecap="butt"/></svg></div>
+          <div><b>Med<span class="brand-q">Q</span></b><small data-i18n="brandSub">Medical Question Bank</small></div>
         </div>
         <div class="profile-mini">
           <div class="avatar" id="profileAvatar">S</div>
@@ -972,7 +975,7 @@
             <p class="form-note" id="usersMessage" role="status"></p>
           </section>
         </section>
-        <footer><span>© 2026 MedQ</span><span data-i18n="footerNote">منصة تعليمية طبية</span></footer>
+        <footer><span>© 2026 MedQ</span><span data-i18n="footerNote">منصة أسئلة طبية</span></footer>
       </main>
     </div>
     <div class="medq-modal" id="questionEditModal" hidden>

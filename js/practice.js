@@ -2,6 +2,8 @@
 
 import { db } from "./config.js";
 import { $, esc, optionLabel, repairLigatures, state, t } from "./core.js";
+import { mountQuestionNav } from "./qnav.js";
+import { currentUserId } from "./perf.js";
 import { getPersistentLesson, savePersistentLesson } from "./cache.js";
 import { bindFavoriteButtons } from "./review.js";
 
@@ -37,13 +39,11 @@ async function bindQuestionTools(root) {
         btn.textContent = "اكتب ملاحظة أولًا";
         return;
       }
-      const {
-        data: { user },
-      } = await db.auth.getUser();
+      const noteUserId = await currentUserId();
       const { error } = await db
         .from("student_question_notes")
         .upsert(
-          { student_id: user.id, question_id: btn.dataset.saveNote, note },
+          { student_id: noteUserId, question_id: btn.dataset.saveNote, note },
           { onConflict: "student_id,question_id" },
         );
       btn.textContent = error ? "تعذر الحفظ" : "تم حفظ الملاحظة";
@@ -56,12 +56,10 @@ async function bindQuestionTools(root) {
         btn.textContent = "اكتب تفاصيل المشكلة";
         return;
       }
-      const {
-        data: { user },
-      } = await db.auth.getUser();
+      const reportUserId = await currentUserId();
       const { error } = await db
         .from("question_reports")
-        .insert({ student_id: user.id, question_id: btn.dataset.report, report_text: details });
+        .insert({ student_id: reportUserId, question_id: btn.dataset.report, report_text: details });
       btn.textContent = error ? "تعذر الإرسال" : "تم إرسال البلاغ";
     }),
   );
@@ -133,6 +131,7 @@ async function renderLessonCards({ fetchProgress = false } = {}) {
   }
   root.innerHTML = rows.map((q, i) => questionCard(q, i, source)).join("");
   await bindQuestionTools(root);
+  mountQuestionNav(root, { mode: "practice" });
   if (!state.currentUserIsAdmin) {
     const progressKey = `${state.initializedForUser}:${source}:${lectureId}`;
     let savedProgress = state.lessonProgressCache.get(progressKey);
@@ -159,7 +158,7 @@ async function renderLessonCards({ fetchProgress = false } = {}) {
         });
         const feedback = card.querySelector(".live-feedback");
         feedback.hidden = false;
-        feedback.innerHTML = `<strong>${saved.is_correct ? t("تمت الإجابة بشكل صحيح سابقًا", "Answered correctly before") : t("إجابتك السابقة كانت غير صحيحة", "Your previous answer was wrong")}</strong><p>${t("إجابتك", "Your answer")}: ${"ABCD"[Number(saved.selected_option)]} · ${t("الإجابة الصحيحة", "Correct answer")}: ${"ABCD"[Number(saved.correct_option)]}</p><small class="saved-answer-label">${t("تم حفظ إجابتك السابقة", "Your previous answer is saved")}</small>`;
+        feedback.innerHTML = `<strong>${saved.is_correct ? t("تمت الإجابة بشكل صحيح سابقًا", "Answered correctly before") : t("إجابتك السابقة كانت غير صحيحة", "Your previous answer was wrong")}</strong><p>${t("إجابتك", "Your answer")}: <span class="ans-value" dir="ltr">${"ABCD"[Number(saved.selected_option)]}</span> · ${t("الإجابة الصحيحة", "Correct answer")}: <span class="ans-value" dir="ltr">${"ABCD"[Number(saved.correct_option)]}</span></p><small class="saved-answer-label">${t("تم حفظ إجابتك السابقة", "Your previous answer is saved")}</small>`;
       });
     }
   }
@@ -234,7 +233,7 @@ export async function answerPractice(questionId, selected, card) {
     if (i === result.correct_option) b.classList.add("is-correct");
     if (i === selected && !result.is_correct) b.classList.add("is-wrong");
   });
-  feedback.innerHTML = `<strong>${result.is_correct ? t("إجابة صحيحة", "Correct answer") : t("إجابة غير صحيحة", "Incorrect answer")}</strong><p>${t("الإجابة الصحيحة", "Correct answer")}: ${"ABCD"[result.correct_option]}. ${esc(buttons[result.correct_option]?.querySelector(".opt-text")?.textContent || "")}</p>`;
+  feedback.innerHTML = `<strong>${result.is_correct ? t("إجابة صحيحة", "Correct answer") : t("إجابة غير صحيحة", "Incorrect answer")}</strong><p>${t("الإجابة الصحيحة", "Correct answer")}: <span class="ans-value" dir="ltr">${"ABCD"[result.correct_option]}. ${esc(buttons[result.correct_option]?.querySelector(".opt-text")?.textContent || "")}</span></p>`;
   state.learningStatsDirty = true;
   // Update the full mistake-question cache immediately. The answer RPC has already
   // persisted the attempt in Supabase; this local update avoids another list fetch.

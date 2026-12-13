@@ -1,3 +1,314 @@
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 15%,#193e53,#0a1728 55%);font-family:Inter,Arial,sans-serif;color:#eef5fa;display:grid;place-items:center;padding:24px}.auth-shell{width:min(100%,440px)}.auth-brand{display:flex;align-items:center;gap:12px;margin:0 0 24px 8px}.brand-mark{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#26c5b4,#267f9d);display:grid;place-items:center;font-size:25px;font-weight:900}.auth-brand b{display:block;font-size:22px}.auth-brand span{display:block;color:#8ea5b7;font-size:11px;margin-top:3px}.auth-card{background:#12243a;border:1px solid #294158;border-radius:24px;padding:30px;box-shadow:0 24px 70px #0005}.auth-heading p{font-size:10px;letter-spacing:2px;color:#39c9b8;font-weight:800}.auth-heading h1{font-size:26px;margin:8px 0}.auth-heading span{font-size:13px;color:#9eb1c2}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;background:#0c1b2d;padding:5px;border-radius:12px;margin:24px 0}.auth-tabs button{border:0;background:none;color:#9eb1c2;padding:11px;border-radius:9px;cursor:pointer}.auth-tabs button.active{background:#203a50;color:white}form label{display:block;font-size:12px;color:#c3d1dd;margin:15px 0}input{display:block;width:100%;margin-top:8px;padding:13px 14px;border:1px solid #334b61;border-radius:10px;background:#0b1a2a;color:white;outline:none}input:focus{border-color:#2ac4b3}.submit{width:100%;border:0;border-radius:11px;padding:14px;background:linear-gradient(100deg,#22bda9,#278aa6);color:white;font-weight:800;margin-top:8px;cursor:pointer}.submit:disabled{opacity:.6;cursor:wait}.message{min-height:18px;font-size:12px;color:#ffb7b7;line-height:1.6}.message.success{color:#6de0c6}.auth-foot{border-top:1px solid #2b4054;padding-top:16px;color:#8399ac;font-size:11px;line-height:1.7}.back-link{text-align:center;margin-top:20px;font-size:12px}.back-link a{color:#83d8d0;text-decoration:none} [hidden]{display:none!important}
+/* MedQ — sign-in page (auth.html).
+ * Standalone: carries the same tokens as style.css so the page needs only this
+ * file. Light surface, one green accent, IBM Plex Sans Arabic. */
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/Qw3CZRtWPQCuHme67tEYUIx3Kh0PHR9N6Ys43PWrfQ.woff2") format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/Qw3CZRtWPQCuHme67tEYUIx3Kh0PHR9N6Ys93PU.woff2") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/Qw3NZRtWPQCuHme67tEYUIx3Kh0PHR9N6YPO_-CRXMR5Kw.woff2") format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/Qw3NZRtWPQCuHme67tEYUIx3Kh0PHR9N6YPO_-CUXMQ.woff2") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/Qw3NZRtWPQCuHme67tEYUIx3Kh0PHR9N6YPi-OCRXMR5Kw.woff2") format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/Qw3NZRtWPQCuHme67tEYUIx3Kh0PHR9N6YPi-OCUXMQ.woff2") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
-select{display:block;width:100%;margin-top:8px;padding:13px 14px;border:1px solid #334b61;border-radius:10px;background:#0b1a2a;color:white;outline:none}.forgot-link{display:block;margin:8px 0 4px auto;padding:4px 0;border:0;background:none;color:#83d8d0;cursor:pointer;font-size:12px}
+:root {
+  --primary: #0f5b52;
+  --primary-600: #0b4a43;
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #fbfbf9;
+  --surface-3: #f1f1ec;
+  --line: #d2d3c8;
+  --line-strong: #bfc1b2;
+  --ink: #2b3a35;
+  --ink-2: #41504a;
+  --ink-3: #5e6b65;
+  --success: #1d7a4c;
+  --danger: #a63a32;
+  --primary-tint: #eaf2f0;
+  --r-md: 10px;
+  --font: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 18px;
+  background:
+    radial-gradient(120% 70% at 50% 0%, #e7f1ef 0%, rgba(231, 241, 239, 0) 62%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+.auth-shell {
+  width: min(100%, 424px);
+  display: grid;
+  gap: 20px;
+}
+
+/* --- lockup ---------------------------------------------------------- */
+.auth-lockup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+}
+.auth-lockup img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: block;
+}
+.auth-lockup-text { text-align: start; }
+.auth-lockup-text b {
+  display: block;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.auth-q { color: var(--primary); }
+.auth-lockup-text > span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+/* --- card ------------------------------------------------------------ */
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 28px 26px 24px;
+  box-shadow: 0 1px 2px rgba(16, 32, 28, 0.04), 0 16px 40px rgba(16, 32, 28, 0.07);
+}
+.auth-eyebrow {
+  margin: 0 0 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.auth-card h1 {
+  margin: 0 0 6px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.auth-sub {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ink-3);
+}
+
+/* --- install --------------------------------------------------------- */
+.auth-install {
+  width: 100%;
+  height: 40px;
+  margin: 0 0 16px;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.auth-install:hover { background: var(--primary-tint); border-color: var(--primary); }
+
+/* --- tabs ------------------------------------------------------------ */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 18px;
+  background: var(--surface-3);
+  border-radius: var(--r-md);
+}
+.auth-tabs button {
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  padding: 9px 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.auth-tabs button.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 32, 28, 0.08);
+}
+
+/* --- fields ---------------------------------------------------------- */
+form label {
+  display: block;
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+form label > span { display: block; margin: 0 0 6px; }
+
+input,
+select {
+  display: block;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+select { padding-inline-end: 10px; }
+input::placeholder { color: #98a29c; }
+input:focus,
+select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(15, 91, 82, 0.12);
+}
+
+.submit {
+  width: 100%;
+  height: 44px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.submit:hover { background: var(--primary-600); }
+.submit:disabled { opacity: 0.65; cursor: wait; }
+
+.forgot-link {
+  display: block;
+  margin: 10px auto 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.message {
+  min-height: 18px;
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--danger);
+}
+.message.success { color: var(--success); }
+
+.auth-foot {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--ink-3);
+}
+
+.back-link {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.back-link a { color: var(--primary); text-decoration: none; font-weight: 500; }
+.back-link a:hover { text-decoration: underline; }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 600px) {
+  body { padding: 28px 14px; }
+  .auth-card { padding: 24px 20px; }
+  .auth-card h1 { font-size: 21px; }
+  .auth-lockup img { width: 40px; height: 40px; }
+}
+
+/* Arabic script must not be letter-spaced: it breaks the joins between letters. */
+[dir="rtl"] .auth-lockup-text > span,
+[dir="rtl"] .auth-eyebrow { letter-spacing: 0; }
+
+/* --- selects: brand hairline, clearer ink --- */
+select {
+  border: 1px solid var(--primary);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 91, 82, 0.13); }

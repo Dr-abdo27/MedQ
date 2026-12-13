@@ -27,7 +27,7 @@ let mode = "login";
 const AUTH_TEXT = {
   ar: {
     docTitle: "MedQ | تسجيل الدخول",
-    brandSub: "منصة التعلم الطبي",
+    brandSub: "منصة أسئلة طبية",
     eyebrow: "التعلم الطبي",
     loginTitle: "مرحبًا بعودتك",
     loginSubtitle: "سجّل الدخول لمتابعة تقدمك الدراسي.",
@@ -62,7 +62,7 @@ const AUTH_TEXT = {
   },
   en: {
     docTitle: "MedQ | Sign in",
-    brandSub: "Medical Learning Platform",
+    brandSub: "Medical Question Bank",
     eyebrow: "MEDICAL LEARNING",
     loginTitle: "Welcome back",
     loginSubtitle: "Sign in to follow your study progress.",

@@ -5,49 +5,90 @@ import { db } from "./config.js";
 import { $, esc, isSubjectWidePastLecture, state, t } from "./core.js";
 import { showPage } from "./ui.js";
 import { loadQuestions } from "./practice.js";
+import {
+  CATALOG_MIN_AGE,
+  cacheAge,
+  cacheDrop,
+  cacheKey,
+  cachePeek,
+  cachePut,
+  currentUserId,
+  getMyProfile,
+  singleFlight,
+} from "./perf.js";
 
-export async function loadCatalog() {
-  const semResult = await db
-    .from("semesters")
-    .select("id,semester_number,name,is_active")
-    .order("semester_number");
-  if (semResult.error) throw semResult.error;
-  state.semesters = semResult.data || [];
-  if (!state.currentUserIsAdmin) {
-    const {
-      data: { user },
-    } = await db.auth.getUser();
-    if (user) {
-      const { data: profile } = await db
-        .from("profiles")
-        .select("semester_id")
-        .eq("id", user.id)
-        .maybeSingle();
-      state.studentSemesterId = profile?.semester_id || null;
-    }
+// The catalog is the same rows for every screen, so it is cached: the last copy
+// paints at once, a quiet refresh keeps it honest, and the semester and the user
+// are part of the key so a switch can never show the wrong rows.
+export async function loadCatalog({ force = false } = {}) {
+  const userId = await currentUserId();
+  const scope = state.currentUserIsAdmin
+    ? `admin:${state.activeAdminSemesterId || "all"}`
+    : "student";
+  const key = cacheKey("catalog", userId || "anon", scope);
+  // An admin edit forces: the cached copy goes now and the fresh rows replace
+  // it, so no screen can paint the old subject or lecture name.
+  if (force) cacheDrop("catalog");
+  const cached = force ? null : cachePeek(key);
+  if (cached) {
+    // Stale-while-revalidate: the last copy paints at once, and the refresh
+    // runs behind it once a day rather than on every screen.
+    applyCatalog(cached);
+    if (cacheAge(key) > CATALOG_MIN_AGE) refreshCatalog(userId, scope, key).catch(() => {});
+    return;
   }
-  const selectedSemester = state.currentUserIsAdmin ? state.activeAdminSemesterId : state.studentSemesterId;
-  let subjectQuery = db
-    .from("subjects")
-    .select("id,name,description,semester_id")
-    .eq("is_active", true)
-    .order("name");
-  if (selectedSemester) subjectQuery = subjectQuery.eq("semester_id", selectedSemester);
-  const { data, error } = await subjectQuery;
-  if (error) throw error;
-  state.subjects = data || [];
-  if (state.subjects.length) {
-    const { data: ls, error: le } = await db
-      .from("lectures")
-      .select("id,subject_id,title,lecture_order")
-      .in(
-        "subject_id",
-        state.subjects.map((x) => x.id),
-      )
-      .order("lecture_order");
-    if (le) throw le;
-    state.lectures = ls || [];
-  } else state.lectures = [];
+  await refreshCatalog(userId, scope, key);
+}
+
+async function refreshCatalog(userId, scope, key) {
+  const payload = await singleFlight(`catalog:${userId}:${scope}`, async () => {
+    // Independent reads travel together: the semesters and the student's own
+    // profile (already in hand from the shell) start at the same moment.
+    const [semResult, profile] = await Promise.all([
+      db.from("semesters").select("id,semester_number,name,is_active").order("semester_number"),
+      state.currentUserIsAdmin ? Promise.resolve(null) : getMyProfile(),
+    ]);
+    if (semResult.error) throw semResult.error;
+    const semesters = semResult.data || [];
+    const studentSemesterId = state.currentUserIsAdmin
+      ? state.studentSemesterId
+      : profile?.semester_id || null;
+    const selectedSemester = state.currentUserIsAdmin
+      ? state.activeAdminSemesterId
+      : studentSemesterId;
+    let subjectQuery = db
+      .from("subjects")
+      .select("id,name,description,semester_id")
+      .eq("is_active", true)
+      .order("name");
+    if (selectedSemester) subjectQuery = subjectQuery.eq("semester_id", selectedSemester);
+    const { data: subjects, error } = await subjectQuery;
+    if (error) throw error;
+    let lectures = [];
+    if (subjects?.length) {
+      const { data: ls, error: le } = await db
+        .from("lectures")
+        .select("id,subject_id,title,lecture_order")
+        .in(
+          "subject_id",
+          subjects.map((x) => x.id),
+        )
+        .order("lecture_order");
+      if (le) throw le;
+      lectures = ls || [];
+    }
+    return { semesters, studentSemesterId, subjects: subjects || [], lectures };
+  });
+  cachePut(key, payload);
+  applyCatalog(payload);
+  return payload;
+}
+
+function applyCatalog({ semesters, studentSemesterId, subjects, lectures }) {
+  state.semesters = semesters;
+  state.studentSemesterId = studentSemesterId;
+  state.subjects = subjects;
+  state.lectures = lectures;
   for (const [subjectId, lectureId] of [
     ["practiceSubject", "practiceLecture"],
     ["pastSubject", "pastLecture"],
@@ -99,7 +140,7 @@ export async function loadCatalog() {
           alert(error.message);
           return;
         }
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       }),
     );
@@ -117,7 +158,7 @@ export async function loadCatalog() {
           alert(error.message);
           return;
         }
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       }),
     );
@@ -134,7 +175,7 @@ export async function loadCatalog() {
           alert(error.message);
           return;
         }
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       }),
     );
@@ -159,7 +200,7 @@ export async function loadCatalog() {
           alert(error.message);
           return;
         }
-        await loadCatalog();
+        await loadCatalog({ force: true });
         fillAdminSubjectSelects();
       }),
     );
@@ -231,8 +272,9 @@ export function fillAdminSubjectSelects() {
       if (!chosen) return;
       state.activeAdminSemesterId = chosen;
       localStorage.setItem("medq-admin-active-semester", chosen);
+      cacheDrop("catalog");
       if ($("adminGlobalSemester")) $("adminGlobalSemester").value = chosen;
-      await loadCatalog();
+      await loadCatalog({ force: true });
       fillAdminSubjectSelects();
     };
   if ($("manualQuestionLesson"))

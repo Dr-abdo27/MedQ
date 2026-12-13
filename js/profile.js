@@ -3,17 +3,17 @@
 import { db } from "./config.js";
 import { $, esc, say, state, t } from "./core.js";
 import { setLanguage } from "./ui.js";
+import { forgetProfile, getMyProfile } from "./perf.js";
 
 export async function initProfile() {
   const {
-    data: { user },
-  } = await db.auth.getUser();
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user;
   if (!user) return;
-  const { data: p } = await db
-    .from("profiles")
-    .select("full_name,preferred_language,semester_id,avatar_path")
-    .eq("id", user.id)
-    .maybeSingle();
+  // The shell already read this row; the shared read hands it over instead of
+  // asking Supabase a second time for the same profile.
+  const p = await getMyProfile();
   let avatarPath = p?.avatar_path || null;
   if ($("removeAvatar")) $("removeAvatar").hidden = !avatarPath;
   if (p?.preferred_language) setLanguage(p.preferred_language);
@@ -48,6 +48,7 @@ export async function initProfile() {
       say("profileMessage", error.message, true);
       return;
     }
+    forgetProfile();
     document.getElementById("profileName").textContent = full_name;
     if (!avatarPath) {
       document.getElementById("profileAvatar").textContent = full_name[0].toUpperCase();
