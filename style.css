@@ -4958,3 +4958,66 @@ html[dir="rtl"] .favorite-options {
   .q-nav-grid { gap: 5px; max-height: 118px; }
   .q-chip { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; }
 }
+
+/* --- icon pass: icons beside labels, not instead of them -------------- */
+.stat-icon { display: grid !important; }
+.stat-icon {
+  position: static !important;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  place-items: center;
+  background: var(--primary-tint);
+  color: var(--primary);
+  border: 1px solid rgba(15, 91, 82, 0.1);
+}
+.stat-ico {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stat-head { display: flex; align-items: center; gap: 9px; }
+.stat-head > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.stat-card > span { padding-inline-start: 0; }
+.stat-card:first-child .stat-icon {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.stat-card:first-child .stat-head > span { color: rgba(255, 255, 255, 0.74); }
+.btn-ico {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: currentColor;
+  stroke: none;
+}
+.cta-start { padding: 0 16px; }
+.cta-start span { margin-inline-start: 0; }
+@media (max-width: 560px) {
+  .stat-icon { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px; }
+  .stat-ico { width: 15px; height: 15px; }
+  .stat-head { gap: 7px; }
+  .stat-head > span { font-size: 12.5px; }
+}
+
+/* --- admin accordion: the + sits next to the title, card hugs its row -- */
+.admin-content-tools.admin-accordion { padding: 0; }
+.admin-accordion > summary {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.acc-line { display: flex; align-items: center; gap: 8px; }
+.acc-line b { display: block; }
+.accordion-mark { flex: 0 0 auto; }

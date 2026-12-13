@@ -679,6 +679,27 @@ function watchSelectPlaceholders() {
   });
 }
 
+export function labelFromI18n(el) {
+  if (!el) return;
+  const key = el.dataset.i18n;
+  if (!key) return;
+  const lang = document.documentElement.lang === "en" ? "en" : "ar";
+  const value = translations[lang]?.[key];
+  if (value) el.textContent = value;
+}
+
+// A toggle button whose label JS also rewrites keeps data-i18n on the state it is
+// actually in, so switching language cannot show the other state's label.
+export function syncInvitationCodeToggle() {
+  const button = $("toggleInvitationCodes");
+  const wrap = $("invitationCodesWrap");
+  if (!button || !wrap) return;
+  const open = !wrap.hidden;
+  button.dataset.i18n = open ? "hideCodes" : "showCodes";
+  labelFromI18n(button);
+  button.setAttribute("aria-expanded", String(open));
+}
+
 export function setLanguage(lang) {
   const html = document.documentElement;
   html.lang = lang;
@@ -713,6 +734,9 @@ export function setLanguage(lang) {
     findNext.setAttribute("aria-label", findNext.title);
   }
   localStorage.setItem("medq-language", lang);
+  // Buttons whose label follows their own state have to be re-synced here,
+  // otherwise the loop above writes the closed-state label over the open one.
+  syncInvitationCodeToggle();
   // Dynamic lists (practice cards, the exam runner, the admin panels) re-render
   // their own labels from what they already hold; nothing is fetched again.
   document.dispatchEvent(new CustomEvent("medq:language", { detail: { lang } }));

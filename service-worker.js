@@ -1,7 +1,7 @@
 // App shell cache. Network first, so a deployed fix reaches users immediately;
 // the cached copy only answers when the network is gone.
 
-const CACHE_NAME = "medq-shell-20261213l";
+const CACHE_NAME = "medq-shell-20261213q";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

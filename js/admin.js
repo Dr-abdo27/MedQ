@@ -6,6 +6,7 @@ import { $, esc, isStaleProcessingJob, keyLetter, repairLigatures, say, state, t
 import { cacheDrop, getAdminUsers, getMyRole } from "./perf.js";
 import { fillAdminSubjectSelects, loadCatalog } from "./catalog.js";
 import { detect as detectAnswerKey } from "./answer-key-reader.js";
+import { labelFromI18n, syncInvitationCodeToggle } from "./ui.js";
 
 const isEn = () => document.documentElement.lang === "en";
 
@@ -307,6 +308,8 @@ export async function deleteBooks(books, mode = "preserve", button = null) {
     if (button) {
       button.disabled = false;
       button.textContent = originalText || t("حذف الكتاب", "Delete the book");
+      // A language switch during the request would leave the captured text stale.
+      labelFromI18n(button);
     }
   }
 }
@@ -1786,17 +1789,13 @@ export async function setupInvitationAdmin() {
       t(`تم إنشاء ${(data || []).length} كود بنجاح.`, `${(data || []).length} code(s) were created.`),
     );
     $("invitationCodesWrap").hidden = false;
-    $("toggleInvitationCodes").textContent = t("إخفاء الأكواد ▴", "Hide codes ▴");
-    $("toggleInvitationCodes").setAttribute("aria-expanded", "true");
+    syncInvitationCodeToggle();
     await loadInvitationCodes();
   });
   $("toggleInvitationCodes").addEventListener("click", async () => {
     const wrap = $("invitationCodesWrap");
     wrap.hidden = !wrap.hidden;
-    $("toggleInvitationCodes").textContent = wrap.hidden
-      ? t("إظهار الأكواد ▾", "Show codes ▾")
-      : t("إخفاء الأكواد ▴", "Hide codes ▴");
-    $("toggleInvitationCodes").setAttribute("aria-expanded", String(!wrap.hidden));
+    syncInvitationCodeToggle();
     if (!wrap.hidden) await loadInvitationCodes();
   });
   $("refreshInvitationCodes").addEventListener("click", loadInvitationCodes);
