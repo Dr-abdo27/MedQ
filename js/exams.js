@@ -84,6 +84,7 @@ export async function startExam() {
   state.examQuestions = q.data || [];
   state.examAnswers = {};
   $("examRunner").hidden = false;
+  setExamRunning(true);
   say("examBuilderMessage", "");
   $("examResult").innerHTML = "";
   $("examQuestions").innerHTML = state.examQuestions
@@ -214,7 +215,15 @@ export async function submitExam(auto = false) {
   lastExamReview = review.data || [];
   renderExamResult();
   $("submitCustomExam").hidden = true;
+  setExamRunning(false);
   await Promise.all([loadStats(), loadMistakes(), loadExamHistory()]);
+}
+
+// While an exam is running the builder is hidden, so a second exam cannot be
+// started in the middle of the first one. Submitting brings it back.
+function setExamRunning(running) {
+  const builder = document.querySelector(".custom-test");
+  if (builder) builder.classList.toggle("is-hidden-while-exam", running);
 }
 
 function examHistoryDate(value) {
@@ -222,7 +231,7 @@ function examHistoryDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   const en = document.documentElement.lang === "en";
-  return date.toLocaleString(en ? "en-GB" : "ar-EG", { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString(en ? "en-GB" : "ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
 }
 
 export async function loadExamHistory() {

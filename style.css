@@ -3457,6 +3457,43 @@ body {
   line-height: 1.7;
 }
 .ma-shell { width: min(100%, 424px); display: grid; gap: 20px; }
+
+/* password field with the show/hide eye inside it */
+.ma-pass { position: relative; display: block; margin: 0 0 12px; }
+.ma-pass input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding-inline-end: 46px;
+}
+.ma-pass-toggle {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.ma-pass-toggle:hover { background: var(--surface-2); color: var(--ink); }
+.ma-pass-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ma-pass-toggle[aria-pressed="true"] { color: var(--primary); }
+.ma-pass-toggle svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .ma-lockup { display: flex; align-items: center; justify-content: center; gap: 11px; }
 .ma-lockup img { width: 44px; height: 44px; border-radius: 12px; display: block; }
 .ma-lockup b {
@@ -4907,6 +4944,8 @@ html[dir="rtl"] .favorite-options {
    Arabic page, and the row wraps on a phone instead of squeezing the card. */
 .q-nav {
   position: sticky;
+  width: fit-content;
+  max-width: 100%;
   top: 10px;
   z-index: 6;
   background: var(--surface);
@@ -5179,3 +5218,384 @@ html[dir="rtl"] .favorite-options {
 }
 .lesson-menu button:hover { background: var(--primary-tint-2); }
 .lesson-menu button.danger { color: var(--danger); }
+
+/* =====================================================================
+   Mobile header (option ب): one thin fixed row
+   The row is fixed and 54px tall at every scroll position. The menu button
+   and the search button always stay in it; the language picker and the
+   avatar sit there only at the top of the page and fade out on scroll.
+   The search field opens at full width under the row. Language, semester
+   and sign-out live in a block inside the drawer.
+   ===================================================================== */
+.drawer-settings { display: none; }
+.mobile-search-toggle,
+.mobile-search-close { display: none; }
+
+/* two buttons side by side keep one height */
+.practice-actions {
+  align-items: stretch;
+}
+.practice-actions > button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* the top bar keeps its items on one line: the page name gives way first */
+#medq-logout {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.topbar .breadcrumb {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.topbar .breadcrumb strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .searchbox {
+  flex: 0 1 245px;
+  min-width: 140px;
+}
+
+@media (max-width: 760px) {
+  body { --m-header-h: 54px; }
+
+  .main,
+  html[dir="rtl"] .main,
+  html[dir="ltr"] .main,
+  html[lang="en"] .main {
+    padding-top: var(--m-header-h) !important;
+  }
+
+  .topbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    height: var(--m-header-h) !important;
+    min-height: var(--m-header-h) !important;
+    max-height: var(--m-header-h) !important;
+    padding: 0 12px !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: #f6f6f3;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-bottom: 1px solid var(--line);
+    z-index: 900 !important;
+  }
+
+  /* the drawer scrolls as one piece so the new block never clips the foot */
+  .sidebar {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .sidebar nav {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+  }
+
+  .topbar > .breadcrumb,
+  .topbar > .desktop-sidebar-toggle { display: none !important; }
+
+  .topbar > .mobile-menu {
+    display: inline-grid !important;
+    place-items: center;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    margin: 0;
+    border-radius: 11px;
+    order: 0;
+  }
+
+  .topbar > .top-actions {
+    order: 1;
+    flex: 1 1 auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    box-sizing: border-box;
+  }
+
+  /* the search is one small button, never a permanent bar */
+  .top-actions > .searchbox { display: none !important; }
+  .top-actions > .mobile-search-toggle {
+    display: inline-grid !important;
+    place-items: center;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    order: 0;
+  }
+  .top-actions > .mobile-search-close { display: none !important; }
+
+  .top-actions > #language {
+    order: 2;
+    height: 36px;
+    max-width: 96px;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+  /* sign out stays in the top row at the top of the page and leaves on scroll;
+     the drawer keeps its own one so it is always reachable */
+  .top-actions > #medq-logout {
+    order: 1;
+    margin-inline-start: auto;
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .top-actions > .avatar.small {
+    order: 3;
+    display: grid !important;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+  }
+  .top-actions > .avatar.small.is-tappable { cursor: pointer; }
+  .top-actions > .avatar.small.is-tappable:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  /* these moved into the drawer block */
+  .top-actions > #adminGlobalSemester,
+  .top-actions > #notificationsButton { display: none !important; }
+
+  /* the language and the sign-out button leave on scroll and return at the top */
+  .topbar .header-fade,
+  .top-actions > #medq-logout {
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s;
+  }
+  body.m-header-compact .topbar .header-fade,
+  body.m-header-compact .top-actions > #medq-logout {
+    opacity: 0;
+    transform: translateY(-6px);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s linear 0.18s;
+  }
+
+  /* the search field opens at full width under the row */
+  body.m-search-open .top-actions > .searchbox {
+    display: flex !important;
+    position: fixed !important;
+    top: var(--m-header-h);
+    left: 0;
+    right: 0;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 50px !important;
+    margin: 0 !important;
+    padding-block: 0 !important;
+    padding-inline: 14px 46px !important;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: var(--surface);
+    box-shadow: 0 16px 28px rgba(15, 36, 58, 0.12);
+    order: 0;
+    flex: none !important;
+    z-index: 902;
+  }
+  body.m-search-open .top-actions > .searchbox input {
+    font-size: 14px !important;
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  body.m-search-open .top-actions > .mobile-search-toggle { display: none !important; }
+  body.m-search-open .top-actions > .mobile-search-close {
+    display: grid !important;
+    place-items: center;
+    position: fixed;
+    top: calc(var(--m-header-h) + 7px);
+    inset-inline-end: 12px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    background: transparent;
+    border: 0;
+    color: var(--ink-2);
+    z-index: 903;
+  }
+
+  /* the in-page find counter rides inside the open search field */
+  body.m-search-open .top-actions > .page-find {
+    position: fixed;
+    top: calc(var(--m-header-h) + 11px);
+    inset-inline-start: 12px;
+    z-index: 903;
+    background: var(--surface);
+  }
+  body.m-search-open .top-actions:has(> .page-find:not([hidden])) > .searchbox {
+    padding-inline-start: 108px !important;
+  }
+
+  /* the sign-out button and the codes toggle never split their label */
+  .top-actions > #medq-logout,
+  #toggleInvitationCodes { white-space: nowrap; }
+
+  /* drawer block: language, semester, sign out */
+  .drawer-settings {
+    display: block;
+    flex: none;
+    border-top: 1px solid var(--line);
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+  .drawer-settings-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+    padding: 0 4px 8px;
+  }
+  .drawer-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 4px;
+    margin-bottom: 8px;
+  }
+  .drawer-field > span { font-size: 13px; color: var(--ink-2); flex: none; }
+  .drawer-field > select,
+  .drawer-field > div { flex: 1 1 auto; min-width: 0; }
+  #drawerSettings select.language,
+  #drawerSettings #adminGlobalSemester {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 36px !important;
+    font-size: 13px !important;
+    padding: 0 8px !important;
+  }
+  .drawer-logout {
+    width: 100%;
+    height: 40px;
+    margin-top: 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .drawer-logout:hover { background: var(--surface-2); color: var(--ink); }
+}
+
+/* --- login screen: the MedQ letters assemble, then the mark arrives ------ */
+@keyframes ma-ltr-in {
+  0%   { opacity: 0; transform: translateY(7px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes ma-mark-in {
+  0%   { opacity: 0; transform: scale(0.55) rotate(-8deg); }
+  70%  { opacity: 1; transform: scale(1.06) rotate(1deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes ma-sub-in {
+  0%   { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: none; }
+}
+.ma-lockup .ma-word {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ma-lockup .ma-ltr {
+  display: inline-block;
+  animation: ma-ltr-in 260ms cubic-bezier(0.2, 0.75, 0.3, 1) both;
+}
+.ma-lockup .ma-ltr:nth-child(1) { animation-delay: 60ms; }
+.ma-lockup .ma-ltr:nth-child(2) { animation-delay: 160ms; }
+.ma-lockup .ma-ltr:nth-child(3) { animation-delay: 260ms; }
+.ma-lockup .ma-ltr:nth-child(4) { animation-delay: 360ms; }
+.ma-lockup img {
+  animation: ma-mark-in 380ms cubic-bezier(0.2, 0.75, 0.3, 1) 620ms both;
+}
+.ma-lockup > div > span {
+  animation: ma-sub-in 260ms cubic-bezier(0.2, 0.75, 0.3, 1) 900ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ma-lockup .ma-ltr,
+  .ma-lockup img,
+  .ma-lockup > div > span { animation: none; }
+}
+
+/* --- review pass: headings, exam builder, question grid ------------------ */
+/* a badge belongs with the heading it describes, not at the far edge of the row */
+.heading-badge { margin-inline-end: auto; }
+/* the builder steps aside while an exam is running */
+.custom-test.is-hidden-while-exam { display: none; }
+
+/* --- lesson row in the exam builder --------------------------------------
+   One full-width tap target per lesson: the checkbox sits beside the lesson
+   name, the row lines up with the other cards, and a tap anywhere on it
+   toggles the lesson. */
+.exam-lesson-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.exam-lesson-option:hover {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.exam-lesson-option:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+.exam-lesson-option input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}

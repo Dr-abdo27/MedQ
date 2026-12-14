@@ -88,18 +88,17 @@ export async function loadQuestions(source, lectureId, targetId) {
   const root = $(targetId);
   if (!root) return;
   root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل الأسئلة...", "Loading questions..."))}</p>`;
-  const questionSource = state.currentUserIsAdmin ? "admin_question_review" : "student_questions";
+  // The practice and past-year screens are the student's view, so an admin who
+  // opens a lesson from a subject card sees exactly the same published
+  // questions a student does instead of the review list.
+  const questionSource = "student_questions";
   const cacheKey = `${state.initializedForUser || "guest"}:${state.currentUserIsAdmin ? "admin:" + state.activeAdminSemesterId : "student"}:${source}:${lectureId}`;
   let data = state.lessonQuestionCache.get(cacheKey);
   if (!data && !state.currentUserIsAdmin) data = await getPersistentLesson(cacheKey);
   if (!data || state.currentUserIsAdmin) {
     const questionQuery = db
       .from(questionSource)
-      .select(
-        state.currentUserIsAdmin
-          ? "id,lecture_id,question_text,options,source_type,difficulty,review_status,correct_option,explanation_excerpt,created_at"
-          : "id,lecture_id,question_text,options,source_type,difficulty",
-      )
+      .select("id,lecture_id,question_text,options,source_type,difficulty")
       .eq("lecture_id", lectureId)
       .eq("source_type", source)
       .order("created_at");

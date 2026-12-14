@@ -125,6 +125,8 @@ const translations = {
     previousYearsNav: "أسئلة السنوات السابقة",
     profileNav: "الملف الشخصي",
     logout: "تسجيل الخروج",
+    headerSettings: "الإعدادات",
+    languageLabel: "اللغة",
     practiceTitle: "التدريب على الدروس",
     previousYearsTitle: "أسئلة السنوات السابقة",
     profileTitle: "الملف الشخصي",
@@ -444,6 +446,8 @@ const translations = {
     previousYearsNav: "Past-year questions",
     profileNav: "Profile",
     logout: "Sign out",
+    headerSettings: "Settings",
+    languageLabel: "Language",
     practiceTitle: "Lesson practice",
     previousYearsTitle: "Past-year questions",
     profileTitle: "Profile",
@@ -854,6 +858,140 @@ function closeSidebar() {
   setSidebar(false);
 }
 
+// --- mobile header: one thin fixed row ---------------------------------
+// The row keeps the menu button and the search button at every scroll
+// position. The language picker and the avatar sit in it at the top of the
+// page and fade out once the page moves, so nothing else takes a row.
+// Language, semester and sign-out live in the block inside the drawer.
+const mobileHeaderQuery = window.matchMedia("(max-width: 760px)");
+
+function setMobileSearch(open) {
+  const input = $("globalSearch");
+  const toggle = $("mobileSearchToggle");
+  if (!input) return;
+  document.body.classList.toggle("m-search-open", open);
+  toggle?.setAttribute("aria-expanded", String(open));
+  if (open) {
+    // Focus once the field has been laid out, or the keyboard stays shut.
+    setTimeout(() => input.focus({ preventScroll: true }), 40);
+  } else {
+    closeSearchPanel();
+  }
+}
+
+// The admin semester picker keeps its own options and handler; on the phone it
+// is moved into the drawer and on the desktop it goes back to the top bar.
+function placeSemesterPicker() {
+  const select = $("adminGlobalSemester");
+  const slot = $("drawerSemesterSlot");
+  const field = $("drawerSemesterField");
+  const actions = document.querySelector(".top-actions");
+  if (!select || !slot || !actions) return;
+  if (mobileHeaderQuery.matches) {
+    if (select.parentElement !== slot) slot.appendChild(select);
+    if (field) field.hidden = select.hidden;
+    return;
+  }
+  if (field) field.hidden = true;
+  if (select.parentElement !== actions) actions.insertBefore(select, $("language"));
+}
+
+function initMobileHeader() {
+  const toggle = $("mobileSearchToggle");
+  const closeButton = $("mobileSearchClose");
+  const input = $("globalSearch");
+
+  toggle?.addEventListener("click", (event) => {
+    event.preventDefault();
+    setMobileSearch(!document.body.classList.contains("m-search-open"));
+  });
+  closeButton?.addEventListener("click", (event) => {
+    event.preventDefault();
+    setMobileSearch(false);
+    input?.blur();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !document.body.classList.contains("m-search-open")) return;
+    setMobileSearch(false);
+    toggle?.focus({ preventScroll: true });
+  });
+
+  // The avatar opens the profile page on the phone. On the desktop it stays a
+  // plain picture, exactly as it was.
+  const avatar = document.querySelector(".top-actions > .avatar.small");
+  const openProfile = () => {
+    if (mobileHeaderQuery.matches) showPage("profile");
+  };
+  avatar?.addEventListener("click", openProfile);
+  avatar?.addEventListener("keydown", (event) => {
+    if (!mobileHeaderQuery.matches) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    showPage("profile");
+  });
+  const syncAvatarRole = () => {
+    if (!avatar) return;
+    if (mobileHeaderQuery.matches) {
+      avatar.classList.add("is-tappable");
+      avatar.setAttribute("role", "button");
+      avatar.setAttribute("tabindex", "0");
+      avatar.setAttribute("aria-label", t("الملف الشخصي", "Profile"));
+      return;
+    }
+    avatar.classList.remove("is-tappable");
+    avatar.removeAttribute("role");
+    avatar.removeAttribute("tabindex");
+    avatar.removeAttribute("aria-label");
+  };
+  syncAvatarRole();
+
+  // Sign out in the drawer presses the button the top bar already owns.
+  const drawerLogout = $("drawerLogout");
+  drawerLogout?.addEventListener("click", () => {
+    $("medq-logout")?.click();
+  });
+  const actions = document.querySelector(".top-actions");
+  const syncDrawerLogout = () => {
+    if (drawerLogout) drawerLogout.hidden = !$("medq-logout");
+  };
+  if (actions && "MutationObserver" in window) {
+    new MutationObserver(syncDrawerLogout).observe(actions, { childList: true });
+  }
+  syncDrawerLogout();
+
+  placeSemesterPicker();
+  const semester = $("adminGlobalSemester");
+  if (semester && "MutationObserver" in window) {
+    new MutationObserver(() => {
+      const field = $("drawerSemesterField");
+      if (field) field.hidden = semester.hidden || !mobileHeaderQuery.matches;
+    }).observe(semester, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  const onBreakpoint = () => {
+    placeSemesterPicker();
+    syncAvatarRole();
+    setMobileSearch(false);
+  };
+  if (mobileHeaderQuery.addEventListener) mobileHeaderQuery.addEventListener("change", onBreakpoint);
+  else mobileHeaderQuery.addListener(onBreakpoint);
+
+  // Scrolling leaves the menu and the search button in place and fades the
+  // language picker and the avatar out; back at the top they return.
+  let frame = null;
+  const syncCompact = () => {
+    frame = null;
+    document.body.classList.toggle("m-header-compact", window.scrollY > 12);
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (frame === null) frame = requestAnimationFrame(syncCompact);
+    },
+    { passive: true },
+  );
+  syncCompact();
+}
+
 export function initShell() {
   setLanguage(localStorage.getItem("medq-language") || "ar");
 
@@ -898,6 +1036,7 @@ export function initShell() {
   initGlobalSearch();
   initPageFind();
   initNotifications();
+  initMobileHeader();
   watchSelectPlaceholders();
 }
 
@@ -1035,6 +1174,7 @@ function searchResultRow(item, index) {
 
 async function openSearchResult(item) {
   closeSearchPanel();
+  setMobileSearch(false);
   const input = $("globalSearch");
   if (input) input.value = "";
   if (item.kind === "subject") {

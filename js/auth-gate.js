@@ -20,7 +20,7 @@ function buildScreen() {
       <div class="ma-lockup">
         <img src="icons/favicon.svg" alt="" width="44" height="44" />
         <div>
-          <b>Med<span class="ma-q">Q</span></b>
+          <b><span class="ma-word" role="img" aria-label="MedQ"><span class="ma-ltr" aria-hidden="true">M</span><span class="ma-ltr" aria-hidden="true">e</span><span class="ma-ltr" aria-hidden="true">d</span><span class="ma-ltr ma-q" aria-hidden="true">Q</span></span></b>
           <span>منصة أسئلة طبية</span>
         </div>
       </div>
@@ -45,7 +45,19 @@ function buildScreen() {
           <label for="medq-email">البريد الإلكتروني</label>
           <input id="medq-email" type="email" autocomplete="email" required />
           <label for="medq-password">كلمة المرور</label>
-          <input id="medq-password" type="password" autocomplete="current-password" minlength="8" required />
+          <div class="ma-pass">
+            <input id="medq-password" type="password" autocomplete="current-password" minlength="8" required />
+            <button
+              id="medq-password-toggle"
+              class="ma-pass-toggle"
+              type="button"
+              aria-pressed="false"
+              aria-label="إظهار كلمة المرور"
+              title="إظهار كلمة المرور"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-eye"/></svg>
+            </button>
+          </div>
           <button id="medq-forgot" type="button">نسيت كلمة المرور؟</button>
           <button id="medq-auth-submit" type="submit">تسجيل الدخول</button>
         </form>
@@ -61,6 +73,21 @@ function message(text, isError = false) {
   const node = screen.querySelector("#medq-auth-message");
   node.textContent = text;
   node.style.color = isError ? "var(--danger)" : "var(--success)";
+}
+
+// The eye button shows what was typed, and says which state it is in for
+// screen readers and for the tooltip.
+function showPassword(show) {
+  const input = screen.querySelector("#medq-password");
+  const button = screen.querySelector("#medq-password-toggle");
+  if (!input || !button) return;
+  input.type = show ? "text" : "password";
+  button.setAttribute("aria-pressed", String(show));
+  const label = show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور";
+  button.setAttribute("aria-label", label);
+  button.setAttribute("title", label);
+  const use = button.querySelector("use");
+  if (use) use.setAttribute("href", show ? "#i-eye-off" : "#i-eye");
 }
 
 function setMode(next) {
@@ -86,6 +113,8 @@ function setMode(next) {
   semesterInput.required = signup;
   forgotButton.hidden = signup;
   passwordInput.autocomplete = signup ? "new-password" : "current-password";
+  // A new mode starts with the password hidden again.
+  if (passwordInput.type === "text") showPassword(false);
   submitButton.textContent = signup ? "إنشاء الحساب" : "تسجيل الدخول";
   toggleButton.textContent = signup ? "لديك حساب بالفعل؟ تسجيل الدخول" : "إنشاء حساب طالب جديد";
   subtitle.textContent = signup
@@ -245,6 +274,10 @@ export function initAuthGate() {
 
   setupInstallButton(screen.querySelector("#medq-install-app"));
   registerServiceWorker();
+
+  screen.querySelector("#medq-password-toggle").addEventListener("click", () => {
+    showPassword(screen.querySelector("#medq-password").type === "password");
+  });
 
   // Login mode first, so the hidden signup fields are never required on submit.
   setMode("login");
