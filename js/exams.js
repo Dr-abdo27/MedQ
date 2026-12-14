@@ -217,6 +217,14 @@ export async function submitExam(auto = false) {
   await Promise.all([loadStats(), loadMistakes(), loadExamHistory()]);
 }
 
+function examHistoryDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const en = document.documentElement.lang === "en";
+  return date.toLocaleString(en ? "en-GB" : "ar-EG", { dateStyle: "medium", timeStyle: "short" });
+}
+
 export async function loadExamHistory() {
   const root = $("examHistoryList");
   if (!root) return;
@@ -234,7 +242,7 @@ export async function loadExamHistory() {
   root.innerHTML = rows
     .map(
       (exam, i) =>
-        `<article class="exam-history-row" data-history-exam="${exam.exam_id}"><div class="exam-history-info"><strong>${esc(t(`اختبار ${i + 1}`, `Exam ${i + 1}`))}</strong><small>${esc(exam.lesson_names || t("دروس متعددة", "Multiple lessons"))}</small><small>${exam.submitted_at ? new Date(exam.submitted_at).toLocaleString(document.documentElement.lang === "en" ? "en-GB" : "ar-EG-u-nu-latn") : ""}</small><b class="exam-history-score">${Number(exam.total_questions) ? Math.round((Number(exam.score || 0) * 100) / Number(exam.total_questions)) : 0}% · ${exam.score || 0}/${exam.total_questions || 0}</b></div><div class="exam-history-actions"><button type="button" class="history-view-btn" data-view-exam="${exam.exam_id}" title="عرض نتيجة الاختبار" aria-label="عرض نتيجة الاختبار"><svg class="ico"><use href="#i-eye"/></svg></button><button type="button" class="history-delete-btn" data-delete-exam="${exam.exam_id}" title="حذف الاختبار من السجل" aria-label="حذف الاختبار"><svg class="ico"><use href="#i-trash"/></svg></button></div></article>`,
+        `<article class="exam-history-row" data-history-exam="${exam.exam_id}"><div class="exam-history-info"><strong>${esc(exam.lesson_names || t("دروس متعددة", "Multiple lessons"))}</strong><small>${exam.submitted_at ? esc(examHistoryDate(exam.submitted_at)) : ""}</small><b class="exam-history-score">${Number(exam.total_questions) ? Math.round((Number(exam.score || 0) * 100) / Number(exam.total_questions)) : 0}% · ${exam.score || 0}/${exam.total_questions || 0}</b></div><div class="exam-history-actions"><button type="button" class="history-view-btn" data-view-exam="${exam.exam_id}" title="عرض نتيجة الاختبار" aria-label="عرض نتيجة الاختبار"><svg class="ico"><use href="#i-eye"/></svg></button><button type="button" class="history-delete-btn" data-delete-exam="${exam.exam_id}" title="حذف الاختبار من السجل" aria-label="حذف الاختبار"><svg class="ico"><use href="#i-trash"/></svg></button></div></article>`,
     )
     .join("");
   root.querySelectorAll("[data-view-exam]").forEach((btn) =>

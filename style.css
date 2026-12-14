@@ -5021,3 +5021,161 @@ html[dir="rtl"] .favorite-options {
 .acc-line { display: flex; align-items: center; gap: 8px; }
 .acc-line b { display: block; }
 .accordion-mark { flex: 0 0 auto; }
+
+/* --- stat numbers wait for real data instead of showing a false 0 ------ */
+.sk-bar {
+  display: inline-block;
+  vertical-align: middle;
+  width: 56px;
+  height: 20px;
+  border-radius: 7px;
+  background: currentColor;
+  opacity: 0.18;
+  animation: sk-pulse 1.4s ease-in-out infinite;
+}
+.sk-bar-sm { width: 44px; height: 14px; border-radius: 6px; }
+@keyframes sk-pulse {
+  0%, 100% { opacity: 0.14; }
+  50% { opacity: 0.26; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-bar { animation: none; opacity: 0.2; }
+}
+
+/* --- review fixes ----------------------------------------------------- */
+/* the sidebar scrolls instead of cutting its last items on a short screen */
+.sidebar { overflow-y: auto !important; overflow-x: hidden; scrollbar-width: thin; }
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+.sidebar-bottom { flex: none; }
+@media (max-height: 900px) {
+  .sidebar { padding-top: 12px !important; padding-bottom: 10px !important; }
+  .sidebar nav .nav-link { padding-top: 8px !important; padding-bottom: 8px !important; }
+  .sidebar .nav-caption { padding-top: 10px !important; padding-bottom: 2px !important; }
+  .sidebar .sidebar-bottom { padding-top: 10px !important; }
+}
+
+/* favorites: the card stacks instead of squeezing the answer line sideways */
+.favorite-sample { display: block; }
+.favorite-sample .favorite-question-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.favorite-sample .favorite-options { margin: 10px 0 0; }
+.favorite-sample > small.muted { display: block; margin-top: 10px; }
+
+/* wrong answers: the bulk delete lives inside the group, not in its title row */
+.tree-row-actions { display: flex; justify-content: flex-end; padding: 6px 2px 2px; }
+.tree-row-actions .tree-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  margin: 0;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--danger);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tree-row-actions .tree-delete-btn:hover { background: var(--danger-tint); border-color: #e3b7b2; }
+.tree-row-actions .tree-delete-btn .ico { width: 14px; height: 14px; }
+
+/* profile: one column, equal widths, a camera on the photo */
+.profile-fields { grid-template-columns: minmax(0, 1fr); }
+.avatar-wrap { position: relative; display: inline-flex; flex: none; }
+.avatar-camera {
+  position: absolute;
+  inset-block-end: -5px;
+  inset-inline-end: -5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  border: 2px solid var(--surface);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.avatar-camera .ico { width: 15px; height: 15px; }
+.field-note { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+
+/* users page: brand green instead of the old blue */
+.user-group { border-color: rgba(15, 91, 82, 0.16); box-shadow: 0 4px 16px rgba(15, 91, 82, 0.05); }
+.user-group h3,
+.user-group-toggle,
+.user-group-admins h3,
+.user-group-admins .user-group-toggle {
+  background: var(--primary-tint);
+  border-inline-start-color: var(--primary);
+  color: var(--primary-700);
+}
+.user-group-toggle:focus-visible { outline-color: var(--primary); }
+.user-group-count { color: var(--primary-700); border-color: rgba(15, 91, 82, 0.22); }
+.user-group-chevron { background: var(--surface); color: var(--primary); border: 1px solid rgba(15, 91, 82, 0.16); }
+.admin-user-row { border-bottom-color: #eceae3; }
+.admin-user-identity b { color: var(--ink) !important; }
+.admin-user-identity small { color: var(--ink-3) !important; }
+.users-search { color: var(--ink-3); }
+.users-search input { border-color: var(--line); }
+.role-switch { border-color: rgba(15, 91, 82, 0.22); background: var(--primary-tint-2); color: var(--primary-700); }
+.role-switch[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.users-semesters-heading { color: var(--ink-3); }
+
+/* lesson row: a tidy ... menu instead of edit/delete glued to the card edge */
+.lecture-admin-row { position: relative; gap: 6px; }
+.lesson-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lesson-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-arrow { flex: none; opacity: 0.55; }
+.lesson-menu-wrap { position: relative; flex: none; }
+.lesson-menu-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.lesson-menu-btn:hover { background: var(--surface-2); }
+.lesson-menu {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% + 6px);
+  min-width: 158px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(16, 43, 70, 0.14);
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+  z-index: 20;
+}
+.lesson-menu[hidden] { display: none; }
+.lesson-menu button {
+  text-align: start;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.lesson-menu button:hover { background: var(--primary-tint-2); }
+.lesson-menu button.danger { color: var(--danger); }

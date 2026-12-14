@@ -1,2 +1,2 @@
-MedQ — 2026-12-02
-Update: adaptive outline-based blue answer-key reader; independent question import; partial-option review queue; Arabic-safe duplicate detection; admin completion workflow; cache version v5.
+MedQ — 2026-12-13
+Update: final review round — no false zeros (loading state), sidebar fits 720p, help button off the footer, lesson/subject mistake deletion moved inside the group, exam history shows lesson names and a readable Arabic date, favorites keep only the heart, one-column profile with a camera control, users page in brand green with correct RTL chevron and empty semesters hidden, all UI labels Arabic in Arabic mode, plain-Arabic admin security note, tidy "⋯" lesson menu.

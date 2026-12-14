@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="style.css?v=20261213q" />
+    <link rel="stylesheet" href="style.css?v=20261213t" />
   </head>
   <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -29,6 +29,7 @@
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V4.9h5V7"/><path d="M6.6 7l.9 12.1a1.6 1.6 0 0 0 1.6 1.5h5.8a1.6 1.6 0 0 0 1.6-1.5L17.4 7"/><path d="M10.4 11v5.6M13.6 11v5.6"/></symbol>
 <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 6 12 6s9.2 6 9.2 6-3.4 6-9.2 6-9.2-6-9.2-6z"/><circle cx="12" cy="12" r="2.9"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 1 1 11 0v5.5l1.5 2h-14z"/><path d="M10.2 21h3.6"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.6 8.6h3.1l1.5-2.1h5.6l1.5 2.1h3.1v9.8H4.6z"/><circle cx="12" cy="13" r="3.1"/></symbol>
 <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.6" r="3.6"/><path d="M5.2 19.6c1.5-3.2 3.9-4.9 6.8-4.9s5.3 1.7 6.8 4.9"/></symbol>
 <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="3.1"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M15.2 6.6 6.8 12l8.4 5.4z" fill="currentColor" stroke="none"/></symbol>
@@ -162,18 +163,18 @@
           </div>
           <div class="stats-grid">
             <article class="stat-card">
-              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-check"/></svg></div><span data-i18n="solvedQuestions">الأسئلة التي تم حلها</span></div><strong id="dashboardAttempts">0</strong><small class="muted" data-i18n="attemptsSub">محاولات مسجلة فعليًا</small>
+              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-check"/></svg></div><span data-i18n="solvedQuestions">الأسئلة التي تم حلها</span></div><strong id="dashboardAttempts"><span class="sk-bar" aria-hidden="true"></span></strong><small class="muted" data-i18n="attemptsSub">محاولات مسجلة فعليًا</small>
             </article>
             <article class="stat-card">
-              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-target"/></svg></div><span data-i18n="accuracy">نسبة الإجابات الصحيحة</span></div><strong id="dashboardAccuracy">0%</strong
+              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-target"/></svg></div><span data-i18n="accuracy">نسبة الإجابات الصحيحة</span></div><strong id="dashboardAccuracy"><span class="sk-bar" aria-hidden="true"></span></strong
               ><small class="muted" data-i18n="accuracySub">من سجل إجاباتك</small>
             </article>
             <article class="stat-card">
-              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-rotate"/></svg></div><span data-i18n="needsReview">تحتاج إلى مراجعة</span></div><strong id="dashboardMistakes">0</strong
+              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-rotate"/></svg></div><span data-i18n="needsReview">تحتاج إلى مراجعة</span></div><strong id="dashboardMistakes"><span class="sk-bar" aria-hidden="true"></span></strong
               ><small class="muted" data-i18n="reviewWeak">أسئلة في قائمة المراجعة</small>
             </article>
             <article class="stat-card">
-              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-layers"/></svg></div><span data-i18n="activeSubjects">المواد النشطة</span></div><strong id="dashboardSubjects">0</strong
+              <div class="stat-head"><div class="stat-icon"><svg class="stat-ico"><use href="#i-layers"/></svg></div><span data-i18n="activeSubjects">المواد النشطة</span></div><strong id="dashboardSubjects"><span class="sk-bar" aria-hidden="true"></span></strong
               ><small class="muted" data-i18n="thisSemester">هذا الفصل الدراسي</small>
             </article>
           </div>
@@ -325,7 +326,7 @@
                 <h2 data-i18n="buildNewExam">تكوين اختبار جديد</h2>
                 <p data-i18n="examSemesterNote">السمستر يُحدد تلقائيًا من حسابك.</p>
               </div>
-              <span class="pill">Custom Exam</span>
+              <span class="pill" data-i18n="customExamPill">اختبار مخصص</span>
             </div>
             <div id="examLessonChoices" class="exam-lesson-choices">
               <p class="muted">جارٍ تحميل المواد والدروس...</p>
@@ -452,16 +453,16 @@
           </div>
           <div class="stats-grid">
             <article class="stat-card">
-              <span data-i18n="totalAttempts">إجمالي المحاولات</span><strong id="progressAttempts">0</strong
+              <span data-i18n="totalAttempts">إجمالي المحاولات</span><strong id="progressAttempts"><span class="sk-bar" aria-hidden="true"></span></strong
               ><small class="muted" data-i18n="allSubjectsSub">في كل المواد</small>
             </article>
             <article class="stat-card">
-              <span data-i18n="correctAnswers">إجابات صحيحة</span><strong id="progressCorrect">0</strong
-              ><small class="positive" id="progressAccuracy">0%</small>
+              <span data-i18n="correctAnswers">إجابات صحيحة</span><strong id="progressCorrect"><span class="sk-bar" aria-hidden="true"></span></strong
+              ><small class="positive" id="progressAccuracy"><span class="sk-bar sk-bar-sm" aria-hidden="true"></span></small>
             </article>
             <article class="stat-card">
-              <span data-i18n="incorrectAnswers">إجابات خاطئة</span><strong id="progressWrong">0</strong
-              ><small class="muted" data-i18n="wrongAnswersSub">إجابات خاطئة</small>
+              <span data-i18n="incorrectAnswers">إجابات خاطئة</span><strong id="progressWrong"><span class="sk-bar" aria-hidden="true"></span></strong
+              ><small class="muted" data-i18n="wrongAnswersSub">من إجمالي المحاولات</small>
             </article>
           </div>
           <div class="panel">
@@ -485,7 +486,10 @@
           </div>
           <section class="panel profile-settings">
             <div class="profile-avatar-editor">
-              <div class="avatar profile-large" id="profileAvatarLarge">S</div>
+              <div class="avatar-wrap">
+                <div class="avatar profile-large" id="profileAvatarLarge">S</div>
+                <label class="avatar-camera" for="avatarUpload" aria-label="تغيير الصورة" title="تغيير الصورة"><svg class="ico"><use href="#i-camera"/></svg></label>
+              </div>
               <label class="outline-btn"
                 ><span data-i18n="changePhoto">تغيير الصورة</span><input
                   type="file"
@@ -496,9 +500,9 @@
                 حذف الصورة</button
               >
             </div>
-            <div class="form-grid">
+            <div class="form-grid profile-fields">
               <label><span data-i18n="fullName">الاسم الكامل</span><input id="profileFullName" type="text" maxlength="120" /></label
-              ><label><span data-i18n="emailAddress">البريد الإلكتروني</span><input id="profileEmailInput" type="email" readonly /></label
+              ><label><span data-i18n="emailAddress">البريد الإلكتروني</span><input id="profileEmailInput" type="email" readonly /><small class="field-note" data-i18n="emailLockedNote">البريد مربوط بحسابك ومش بيتغيّر من هنا. لو محتاج تعدّله كلّم الإدارة.</small></label
               ><label><span data-i18n="semesterLabel">السمستر</span><input id="profileSemester" type="text" readonly /></label>
             </div>
             <button class="primary" id="saveProfile" data-i18n="saveName">حفظ الاسم</button>
@@ -532,26 +536,26 @@
               <h1 data-i18n="adminTitle">لوحة الإدارة</h1>
               <p class="muted" data-i18n="adminDesc">إدارة المحتوى ومتابعة جودة بنك الأسئلة.</p>
             </div>
-            <span class="admin-label">ADMIN</span>
+            <span class="admin-label" data-i18n="adminBadge">أدمن</span>
           </div>
           <div class="stats-grid">
             <article class="stat-card">
               <span data-i18n="registeredAccounts">الحسابات المسجلة</span
               ><strong id="adminStudentsCount">0</strong
-              ><small class="muted">Registered accounts</small>
+              ><small class="muted" data-i18n="registeredAccountsSub">حسابات مسجلة</small>
             </article>
             <article class="stat-card">
               <span data-i18n="publishedQuestions">الأسئلة المنشورة</span
               ><strong id="adminQuestionsCount">0</strong
-              ><small class="muted">Approved questions</small>
+              ><small class="muted" data-i18n="approvedQuestionsSub">أسئلة معتمدة</small>
             </article>
             <article class="stat-card">
               <span data-i18n="pendingReview">بانتظار المراجعة</span><strong id="adminPendingCount">0</strong
-              ><small class="warn-text">Require admin approval</small>
+              ><small class="warn-text" data-i18n="pendingApprovalSub">بانتظار اعتماد الأدمن</small>
             </article>
             <article class="stat-card">
               <span data-i18n="uploadedBooks">الكتب المرفوعة</span><strong id="adminBooksCount">0</strong
-              ><small class="muted">PDF documents</small>
+              ><small class="muted" data-i18n="pdfDocumentsSub">ملفات PDF</small>
             </article>
           </div>
           <section class="panel admin-content-tools" id="invitationAdminPanel">
@@ -609,16 +613,16 @@
             <div class="form-grid">
               <label
                 ><span data-i18n="semesterShort">السمستر</span><select id="adminSemester">
-                  <option value="1">Semester 1</option>
-                  <option value="2">Semester 2</option>
-                  <option value="3">Semester 3</option>
-                  <option value="4">Semester 4</option>
-                  <option value="5">Semester 5</option>
-                  <option value="6">Semester 6</option>
-                  <option value="7">Semester 7</option>
-                  <option value="8">Semester 8</option>
-                  <option value="9">Semester 9</option>
-                  <option value="10">Semester 10</option>
+                  <option value="1" data-i18n="semesterOption1">السمستر 1</option>
+                  <option value="2" data-i18n="semesterOption2">السمستر 2</option>
+                  <option value="3" data-i18n="semesterOption3">السمستر 3</option>
+                  <option value="4" data-i18n="semesterOption4">السمستر 4</option>
+                  <option value="5" data-i18n="semesterOption5">السمستر 5</option>
+                  <option value="6" data-i18n="semesterOption6">السمستر 6</option>
+                  <option value="7" data-i18n="semesterOption7">السمستر 7</option>
+                  <option value="8" data-i18n="semesterOption8">السمستر 8</option>
+                  <option value="9" data-i18n="semesterOption9">السمستر 9</option>
+                  <option value="10" data-i18n="semesterOption10">السمستر 10</option>
                 </select></label
               ><label
                 ><span data-i18n="subjectNameLabel">اسم المادة</span
@@ -661,16 +665,16 @@
                 </select><small class="form-note" id="adminStudentSelectMessage" role="status"></small></label
               ><label
                 ><span data-i18n="newSemesterLabel">السمستر الجديد</span><select id="adminStudentSemester">
-                  <option value="1">Semester 1</option>
-                  <option value="2">Semester 2</option>
-                  <option value="3">Semester 3</option>
-                  <option value="4">Semester 4</option>
-                  <option value="5">Semester 5</option>
-                  <option value="6">Semester 6</option>
-                  <option value="7">Semester 7</option>
-                  <option value="8">Semester 8</option>
-                  <option value="9">Semester 9</option>
-                  <option value="10">Semester 10</option>
+                  <option value="1" data-i18n="semesterOption1">السمستر 1</option>
+                  <option value="2" data-i18n="semesterOption2">السمستر 2</option>
+                  <option value="3" data-i18n="semesterOption3">السمستر 3</option>
+                  <option value="4" data-i18n="semesterOption4">السمستر 4</option>
+                  <option value="5" data-i18n="semesterOption5">السمستر 5</option>
+                  <option value="6" data-i18n="semesterOption6">السمستر 6</option>
+                  <option value="7" data-i18n="semesterOption7">السمستر 7</option>
+                  <option value="8" data-i18n="semesterOption8">السمستر 8</option>
+                  <option value="9" data-i18n="semesterOption9">السمستر 9</option>
+                  <option value="10" data-i18n="semesterOption10">السمستر 10</option>
                 </select></label
               >
             </div>
@@ -684,16 +688,16 @@
             <div class="form-grid">
               <label
                 ><span data-i18n="semesterShort">السمستر</span><select id="bookSemester">
-                  <option value="1">Semester 1</option>
-                  <option value="2">Semester 2</option>
-                  <option value="3">Semester 3</option>
-                  <option value="4">Semester 4</option>
-                  <option value="5">Semester 5</option>
-                  <option value="6">Semester 6</option>
-                  <option value="7">Semester 7</option>
-                  <option value="8">Semester 8</option>
-                  <option value="9">Semester 9</option>
-                  <option value="10">Semester 10</option>
+                  <option value="1" data-i18n="semesterOption1">السمستر 1</option>
+                  <option value="2" data-i18n="semesterOption2">السمستر 2</option>
+                  <option value="3" data-i18n="semesterOption3">السمستر 3</option>
+                  <option value="4" data-i18n="semesterOption4">السمستر 4</option>
+                  <option value="5" data-i18n="semesterOption5">السمستر 5</option>
+                  <option value="6" data-i18n="semesterOption6">السمستر 6</option>
+                  <option value="7" data-i18n="semesterOption7">السمستر 7</option>
+                  <option value="8" data-i18n="semesterOption8">السمستر 8</option>
+                  <option value="9" data-i18n="semesterOption9">السمستر 9</option>
+                  <option value="10" data-i18n="semesterOption10">السمستر 10</option>
                 </select></label
               ><label
                 ><span data-i18n="subject">المادة</span><select id="bookSubject">
@@ -801,13 +805,13 @@
                 ><input
                   id="manualQuestionText"
                   type="text"
-                  placeholder="Write the medical question in English"
+                  data-placeholder="manualQuestionPlaceholder" placeholder="اكتب السؤال الطبي بالإنجليزية"
               /></label>
               <div class="form-grid">
-                <label>Option A<input id="manualOption0" /></label
-                ><label>Option B<input id="manualOption1" /></label
-                ><label>Option C<input id="manualOption2" /></label
-                ><label>Option D<input id="manualOption3" /></label
+                <label><span data-i18n="optionA">الخيار أ</span><input id="manualOption0" /></label
+                ><label><span data-i18n="optionB">الخيار ب</span><input id="manualOption1" /></label
+                ><label><span data-i18n="optionC">الخيار ج</span><input id="manualOption2" /></label
+                ><label><span data-i18n="optionD">الخيار د</span><input id="manualOption3" /></label
                 ><label
                   ><span data-i18n="correctAnswerLabel">الإجابة الصحيحة</span
                   ><select id="manualCorrect">
@@ -936,21 +940,21 @@
             </section>
           </div>
           <p class="security-note" data-i18n="adminSecurityNote">
-            تُطبق صلاحيات الإدارة من خلال Supabase وRLS. لا تنشر المنصة قبل إعداد مفاتيح الاتصال واختبار
-            السياسات.
+            كل حساب بيشوف بياناته وبس، والأدمن هو اللي بيقدر يعدّل المحتوى. قبل ما تنشر المنصة، جرّب حساب
+            طالب وحساب أدمن وتأكد إن كل واحد شايف اللي يخصه.
           </p>
         </section>
 
         <section class="page" id="page-users">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">ADMINISTRATION</p>
+              <p class="eyebrow" data-i18n="adminSectionEyebrow">الإدارة</p>
               <h1 data-i18n="users">المستخدمين</h1>
               <p class="muted" data-i18n="usersDescription">
                 إدارة صلاحيات المسؤولين والطلاب. البريد الإلكتروني يظهر للمسؤولين فقط.
               </p>
             </div>
-            <span class="admin-label">ADMIN ONLY</span>
+            <span class="admin-label" data-i18n="adminOnlyBadge">للأدمن فقط</span>
           </div>
           <section class="panel">
             <div class="panel-heading">
@@ -991,10 +995,10 @@
             ><textarea id="editQuestionText" rows="3" dir="ltr"></textarea>
           </label>
           <div class="form-grid">
-            <label>Option A<input id="editOption0" dir="ltr" /></label
-            ><label>Option B<input id="editOption1" dir="ltr" /></label
-            ><label>Option C<input id="editOption2" dir="ltr" /></label
-            ><label>Option D<input id="editOption3" dir="ltr" /></label
+            <label><span data-i18n="optionA">الخيار أ</span><input id="editOption0" dir="ltr" /></label
+            ><label><span data-i18n="optionB">الخيار ب</span><input id="editOption1" dir="ltr" /></label
+            ><label><span data-i18n="optionC">الخيار ج</span><input id="editOption2" dir="ltr" /></label
+            ><label><span data-i18n="optionD">الخيار د</span><input id="editOption3" dir="ltr" /></label
             ><label
               ><span data-i18n="correctAnswerLabel">الإجابة الصحيحة</span
               ><select id="editCorrectOption">

@@ -126,11 +126,11 @@ export function renderQuestionTree(rows, cardRenderer, allowWrongDeletion = fals
       const lessonMarkup = [...lecturesMap.entries()]
         .map(
           ([lessonId, lesson]) =>
-            `<details class="medq-tree-group medq-tree-lesson" open><summary><span>${esc(lesson.title)}</span><small>${esc(questionCountLabel(lesson.rows.length))}</small>${allowWrongDeletion ? `<button type="button" class="tree-delete-btn" data-delete-wrong-lesson="${esc(lessonId)}" title="${esc(t("حذف أخطاء هذا الدرس", "Delete the mistakes of this lesson"))}" aria-label="${esc(t("حذف أخطاء هذا الدرس", "Delete the mistakes of this lesson"))}"><svg class="ico"><use href="#i-trash"/></svg></button>` : ""}</summary><div class="medq-tree-content">${lesson.rows.map(cardRenderer).join("")}</div></details>`,
+            `<details class="medq-tree-group medq-tree-lesson" open><summary><span>${esc(lesson.title)}</span><small>${esc(questionCountLabel(lesson.rows.length))}</small></summary><div class="medq-tree-content">${lesson.rows.map(cardRenderer).join("")}${allowWrongDeletion ? `<div class="tree-row-actions"><button type="button" class="tree-delete-btn" data-delete-wrong-lesson="${esc(lessonId)}"><svg class="ico"><use href="#i-trash"/></svg><span>${esc(t("حذف أخطاء الدرس", "Delete lesson mistakes"))}</span></button></div>` : ""}</div></details>`,
         )
         .join("");
       const count = subject.rows.length;
-      return `<details class="medq-tree-group medq-tree-subject" open><summary><span>${esc(subject.name)}</span><small>${esc(questionCountLabel(count))}</small>${allowWrongDeletion ? `<button type="button" class="tree-delete-btn" data-delete-wrong-subject="${esc(subject.rows[0].subject_id)}" title="${esc(t("حذف أخطاء هذه المادة", "Delete the mistakes of this subject"))}" aria-label="${esc(t("حذف أخطاء هذه المادة", "Delete the mistakes of this subject"))}"><svg class="ico"><use href="#i-trash"/></svg></button>` : ""}</summary><div class="medq-tree-content">${lessonMarkup}</div></details>`;
+      return `<details class="medq-tree-group medq-tree-subject" open><summary><span>${esc(subject.name)}</span><small>${esc(questionCountLabel(count))}</small></summary><div class="medq-tree-content">${lessonMarkup}${allowWrongDeletion ? `<div class="tree-row-actions"><button type="button" class="tree-delete-btn" data-delete-wrong-subject="${esc(subject.rows[0].subject_id)}"><svg class="ico"><use href="#i-trash"/></svg><span>${esc(t("حذف أخطاء المادة", "Delete subject mistakes"))}</span></button></div>` : ""}</div></details>`;
     })
     .join("");
 }

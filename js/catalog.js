@@ -110,10 +110,24 @@ function applyCatalog({ semesters, studentSemesterId, subjects, lectures }) {
             const ls = state.lectures.filter(
               (x) => String(x.subject_id) === String(sub.id) && !isSubjectWidePastLecture(x),
             );
-            return `<article class="subject-card" data-subject-card="${esc(sub.id)}"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0, 2).toUpperCase())}</div><span class="pill">${esc(lessonCountLabel(ls.length))}</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description || "")}</p>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-edit-subject="${sub.id}">تعديل المادة</button><button type="button" data-delete-subject="${sub.id}">حذف المادة</button></div>` : ""}<div class="lecture-list open">${ls.map((l) => `<div class="lecture-admin-row"><button type="button" data-open-lesson="${l.id}">${esc(l.title)} <span>›</span></button>${state.currentUserIsAdmin ? `<button type="button" data-edit-lecture="${l.id}">تعديل</button><button type="button" data-delete-lecture="${l.id}">حذف</button>` : ""}</div>`).join("") || '<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
+            return `<article class="subject-card" data-subject-card="${esc(sub.id)}"><div class="subject-top"><div class="subject-symbol">${esc(sub.name.slice(0, 2).toUpperCase())}</div><span class="pill">${esc(lessonCountLabel(ls.length))}</span></div><h3>${esc(sub.name)}</h3><p>${esc(sub.description || "")}</p>${state.currentUserIsAdmin ? `<div class="admin-row-actions"><button type="button" data-edit-subject="${sub.id}">تعديل المادة</button><button type="button" data-delete-subject="${sub.id}">حذف المادة</button></div>` : ""}<div class="lecture-list open">${ls.map((l) => `<div class="lecture-admin-row"><button type="button" class="lesson-open" data-open-lesson="${l.id}"><span class="lesson-name">${esc(l.title)}</span><span class="lesson-arrow" aria-hidden="true">›</span></button>${state.currentUserIsAdmin ? `<div class="lesson-menu-wrap"><button type="button" class="lesson-menu-btn" data-lesson-menu="${l.id}" aria-haspopup="true" aria-expanded="false" aria-label="خيارات الدرس" title="خيارات الدرس">⋯</button><div class="lesson-menu" data-lesson-menu-panel="${l.id}" hidden><button type="button" data-edit-lecture="${l.id}">تعديل الدرس</button><button type="button" class="danger" data-delete-lecture="${l.id}">حذف الدرس</button></div></div>` : ""}</div>`).join("") || '<p class="muted">لا توجد دروس مضافة بعد.</p>'}</div></article>`;
           })
           .join("")
       : '<div class="empty-state"><h3>لا توجد مواد متاحة حاليًا</h3><p>سيتم عرض مواد سمسترك هنا بعد أن تضيفها الإدارة.</p></div>';
+    container.querySelectorAll("[data-lesson-menu]").forEach((btn) =>
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const panel = container.querySelector(`[data-lesson-menu-panel="${btn.dataset.lessonMenu}"]`);
+        if (!panel) return;
+        const willOpen = panel.hidden;
+        container.querySelectorAll("[data-lesson-menu-panel]").forEach((p) => {
+          p.hidden = true;
+        });
+        container.querySelectorAll("[data-lesson-menu]").forEach((b) => b.setAttribute("aria-expanded", "false"));
+        panel.hidden = !willOpen;
+        btn.setAttribute("aria-expanded", String(willOpen));
+      }),
+    );
     container.querySelectorAll("[data-open-lesson]").forEach((b) =>
       b.addEventListener("click", () => {
         $("practiceSubject").value =

@@ -1650,9 +1650,10 @@ export function renderAdminUsers() {
   const semesterGroups = (state.semesters || [])
     .slice()
     .sort((a, b) => Number(a.semester_number) - Number(b.semester_number))
+    .filter((sem) => students.some((u) => String(u.semester_id || "") === String(sem.id)))
     .map((sem) =>
       renderGroup(
-        esc(sem.name || (en ? "Semester " : "السمستر ") + sem.semester_number),
+        esc(sem.name ? (!en ? String(sem.name).replace(/^semester\s*(\d+)$/i, "السمستر $1") : sem.name) : (en ? "Semester " : "السمستر ") + sem.semester_number),
         students.filter((u) => String(u.semester_id || "") === String(sem.id)),
         "semester",
         sem.id,
