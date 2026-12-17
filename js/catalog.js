@@ -50,6 +50,15 @@ async function refreshCatalog(userId, scope, key) {
     ]);
     if (semResult.error) throw semResult.error;
     const semesters = semResult.data || [];
+    // An admin is not tied to a semester: the top-bar selector is the scope, and
+    // it falls back to the last one used, then to the first semester, so the
+    // first paint already reads one semester instead of every semester at once.
+    if (state.currentUserIsAdmin && !state.activeAdminSemesterId && semesters.length) {
+      const savedAdminSemester = localStorage.getItem("medq-admin-active-semester");
+      state.activeAdminSemesterId = semesters.some((x) => x.id === savedAdminSemester)
+        ? savedAdminSemester
+        : semesters[0].id;
+    }
     const studentSemesterId = state.currentUserIsAdmin
       ? state.studentSemesterId
       : profile?.semester_id || null;

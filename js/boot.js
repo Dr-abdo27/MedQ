@@ -97,7 +97,11 @@ function start() {
 
     $("redoLesson").disabled = true;
 
-    const { data, error } = await db.rpc("reset_my_lesson_progress", { p_lecture_id: Number(lectureId) });
+    // An admin keeps no saved progress of their own and the reset RPC is scoped
+    // to a student's semester, so it would refuse the call; reloading is enough.
+    const { error } = state.currentUserIsAdmin
+      ? { error: null }
+      : await db.rpc("reset_my_lesson_progress", { p_lecture_id: Number(lectureId) });
 
     $("redoLesson").disabled = false;
 

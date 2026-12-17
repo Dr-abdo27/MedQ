@@ -91,17 +91,37 @@ export async function loadQuestions(source, lectureId, targetId) {
   // The practice and past-year screens are the student's view, so an admin who
   // opens a lesson from a subject card sees exactly the same published
   // questions a student does instead of the review list.
+  // A student's rows come from the safe view, which the database scopes to the
+  // student's own semester. An admin is not tied to a semester: the top-bar
+  // semester selector is the scope, so the admin path reads the admin-only
+  // review view for that semester and never depends on profiles.semester_id.
   const questionSource = "student_questions";
   const cacheKey = `${state.initializedForUser || "guest"}:${state.currentUserIsAdmin ? "admin:" + state.activeAdminSemesterId : "student"}:${source}:${lectureId}`;
   let data = state.lessonQuestionCache.get(cacheKey);
   if (!data && !state.currentUserIsAdmin) data = await getPersistentLesson(cacheKey);
   if (!data || state.currentUserIsAdmin) {
-    const questionQuery = db
-      .from(questionSource)
-      .select("id,lecture_id,question_text,options,source_type,difficulty")
-      .eq("lecture_id", lectureId)
-      .eq("source_type", source)
-      .order("created_at");
+    const columns = "id,lecture_id,question_text,options,source_type,difficulty";
+    let questionQuery;
+    if (state.currentUserIsAdmin) {
+      // The admin view also returns the answer key, so the admin preview can
+      // grade a click without the student answer RPC.
+      questionQuery = db
+        .from("admin_question_review")
+        .select(`${columns},correct_option`)
+        .eq("lecture_id", lectureId)
+        .eq("source_type", source)
+        .eq("review_status", "approved")
+        .order("created_at");
+      if (state.activeAdminSemesterId)
+        questionQuery = questionQuery.eq("semester_id", state.activeAdminSemesterId);
+    } else {
+      questionQuery = db
+        .from(questionSource)
+        .select(columns)
+        .eq("lecture_id", lectureId)
+        .eq("source_type", source)
+        .order("created_at");
+    }
     const result = await questionQuery;
     if (result.error) {
       root.innerHTML = `<p class="error-text">${esc(result.error.message)}</p>`;
@@ -216,12 +236,31 @@ document.addEventListener("medq:language", () => {
 export async function answerPractice(questionId, selected, card) {
   const buttons = [...card.querySelectorAll("[data-practice-answer]")];
   buttons.forEach((b) => (b.disabled = true));
+  const feedback = card.querySelector(".live-feedback");
+  feedback.hidden = false;
+  // An admin previews the lesson instead of studying it: the answer RPC is
+  // scoped to a student's semester and stores attempts, so the click is graded
+  // here against the answer key the admin view already returned.
+  if (state.currentUserIsAdmin) {
+    const row = lastLessonView?.rows.find((x) => String(x.id) === String(questionId));
+    const rawCorrect = row?.correct_option;
+    const correct = rawCorrect === null || rawCorrect === undefined ? NaN : Number(rawCorrect);
+    if (!Number.isInteger(correct) || correct < 0 || correct > 3) {
+      feedback.textContent = t("لا يوجد مفتاح إجابة محفوظ لهذا السؤال.", "No answer key is saved for this question.");
+      buttons.forEach((b) => (b.disabled = false));
+      return;
+    }
+    buttons.forEach((b, i) => {
+      if (i === correct) b.classList.add("is-correct");
+      if (i === selected && selected !== correct) b.classList.add("is-wrong");
+    });
+    feedback.innerHTML = `<strong>${selected === correct ? t("إجابة صحيحة", "Correct answer") : t("إجابة غير صحيحة", "Incorrect answer")}</strong><p>${t("الإجابة الصحيحة", "Correct answer")}: <span class="ans-value" dir="ltr">${"ABCD"[correct]}. ${esc(buttons[correct]?.querySelector(".opt-text")?.textContent || "")}</span></p>`;
+    return;
+  }
   const { data, error } = await db.rpc("submit_question_answer", {
     p_question_id: questionId,
     p_selected_option: selected,
   });
-  const feedback = card.querySelector(".live-feedback");
-  feedback.hidden = false;
   if (error) {
     feedback.textContent = error.message;
     buttons.forEach((b) => (b.disabled = false));
