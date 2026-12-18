@@ -2,7 +2,7 @@
 // used by the practice, exam and admin screens.
 
 import { db } from "./config.js";
-import { $, esc, isSubjectWidePastLecture, state, t } from "./core.js";
+import { $, esc, isSubjectWidePastLecture, say, state, t } from "./core.js";
 import { showPage } from "./ui.js";
 import { loadQuestions } from "./practice.js";
 import {
@@ -108,7 +108,11 @@ function applyCatalog({ semesters, studentSemesterId, subjects, lectures }) {
     s.innerHTML =
       '<option value="">اختر المادة</option>' +
       state.subjects.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-    s.onchange = () => fillLectureSelect(s.value, l);
+    s.onchange = () => {
+      fillLectureSelect(s.value, l);
+      reloadLessonQuestions(l);
+    };
+    l.onchange = () => reloadLessonQuestions(l);
   }
   renderExamLessonChoices();
   const container = $("liveSubjects");
@@ -228,6 +232,26 @@ function applyCatalog({ semesters, studentSemesterId, subjects, lectures }) {
       }),
     );
   }
+}
+
+// Changing the subject or the lesson must refresh the question area at once:
+// the lesson list is rebuilt from the new subject, and the cards on screen are
+// replaced instead of leaving the previous lesson's questions until a reload.
+// With no lesson chosen yet the area is cleared and a hint is shown.
+async function reloadLessonQuestions(lectureSelect) {
+  const isPast = lectureSelect?.id === "pastLecture";
+  const source = isPast ? "previous_year" : "practice";
+  const targetId = isPast ? "pastQuestions" : "practiceQuestions";
+  const root = $(targetId);
+  if (!root) return;
+  const lectureId = lectureSelect?.value || "";
+  if (!lectureId) {
+    root.innerHTML = "";
+    say(targetId, t("اختر الدرس أولًا.", "Choose the lesson first."), true);
+    return;
+  }
+  if (!isPast && $("redoLesson")) $("redoLesson").disabled = false;
+  await loadQuestions(source, lectureId, targetId);
 }
 
 export function fillLectureSelect(subjectId, node) {
