@@ -1592,21 +1592,28 @@ function renderInvitationCodes() {
 export async function loadInvitationCodes() {
   const root = $("invitationCodesList");
   if (!root) return;
-  const { data, error } = await db
-    .from("invitation_codes")
-    .select("id,code,used_at,used_by")
-    .order("created_at", { ascending: false });
-  if (error) {
-    root.innerHTML = `<p class="form-note">${esc(error.message)}</p>`;
-    return;
+  // Say something straight away: an empty panel that stays empty looks like a
+  // button that did nothing.
+  root.innerHTML = `<p class="muted">${esc(t("جارٍ تحميل الأكواد...", "Loading codes..."))}</p>`;
+  try {
+    const { data, error } = await db
+      .from("invitation_codes")
+      .select("id,code,used_at,used_by")
+      .order("created_at", { ascending: false });
+    if (error) {
+      root.innerHTML = `<p class="form-note">${esc(error.message)}</p>`;
+      return;
+    }
+    const userIds = [...new Set((data || []).map((x) => x.used_by).filter(Boolean))];
+    const { data: profiles } = userIds.length
+      ? await db.from("profiles").select("id,full_name").in("id", userIds)
+      : { data: [] };
+    invitationNames = new Map((profiles || []).map((p) => [p.id, p.full_name]));
+    invitationRows = data || [];
+    renderInvitationCodes();
+  } catch (e) {
+    root.innerHTML = `<p class="form-note">${esc(e?.message || t("تعذر تحميل الأكواد.", "The codes could not be loaded."))}</p>`;
   }
-  const userIds = [...new Set((data || []).map((x) => x.used_by).filter(Boolean))];
-  const { data: profiles } = userIds.length
-    ? await db.from("profiles").select("id,full_name").in("id", userIds)
-    : { data: [] };
-  invitationNames = new Map((profiles || []).map((p) => [p.id, p.full_name]));
-  invitationRows = data || [];
-  renderInvitationCodes();
 }
 
 export function renderAdminUsers() {
@@ -1770,9 +1777,21 @@ export async function loadAdminUsers() {
   renderAdminUsers();
 }
 
-export async function setupInvitationAdmin() {
-  if (!$("generateInvitationCodes")) return;
-  $("generateInvitationCodes").addEventListener("click", async () => {
+let invitationAdminWired = false;
+
+// Wires the invitation panel's controls. It runs the moment this module loads
+// (see the last lines of this file) instead of at the end of initAdmin: the
+// panel is plain markup and needs no data, so its buttons have to answer a tap
+// straight away, not after the catalog, the books list and the user list have
+// finished loading.
+export function setupInvitationAdmin() {
+  if (invitationAdminWired) return;
+  const toggle = $("toggleInvitationCodes");
+  const wrap = $("invitationCodesWrap");
+  if (!toggle || !wrap) return;
+  invitationAdminWired = true;
+
+  $("generateInvitationCodes")?.addEventListener("click", async () => {
     const count = Number($("invitationCodeCount").value);
     if (!Number.isInteger(count) || count < 1 || count > 1000) {
       say("invitationAdminMessage", t("اكتب عددًا صحيحًا من 1 إلى 1000.", "Type a whole number from 1 to 1000."), true);
@@ -1789,17 +1808,16 @@ export async function setupInvitationAdmin() {
       "invitationAdminMessage",
       t(`تم إنشاء ${(data || []).length} كود بنجاح.`, `${(data || []).length} code(s) were created.`),
     );
-    $("invitationCodesWrap").hidden = false;
+    wrap.hidden = false;
     syncInvitationCodeToggle();
     await loadInvitationCodes();
   });
-  $("toggleInvitationCodes").addEventListener("click", async () => {
-    const wrap = $("invitationCodesWrap");
+  toggle.addEventListener("click", () => {
     wrap.hidden = !wrap.hidden;
     syncInvitationCodeToggle();
-    if (!wrap.hidden) await loadInvitationCodes();
+    if (!wrap.hidden) loadInvitationCodes();
   });
-  $("refreshInvitationCodes").addEventListener("click", loadInvitationCodes);
+  $("refreshInvitationCodes")?.addEventListener("click", () => loadInvitationCodes());
   $("deleteUnusedInvitationCodes")?.addEventListener("click", async () => {
     const button = $("deleteUnusedInvitationCodes");
     if (
@@ -1829,3 +1847,10 @@ export async function setupInvitationAdmin() {
     await loadInvitationCodes();
   });
 }
+
+// The invitation panel is plain markup with no data behind it, so its buttons
+// are wired as soon as this module runs instead of at the end of initAdmin.
+// Wiring it late left the show/hide button visible but dead for the first
+// seconds after the page opened, which is what the owner ran into.
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setupInvitationAdmin);
+else setupInvitationAdmin();
